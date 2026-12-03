@@ -74,11 +74,13 @@
     .ep-title {
       font-size: 1.15rem; font-weight: 800; line-height: 1.3;
       letter-spacing: -0.02em; flex: 1; min-width: 0;
-      /* Max three lines, then an ellipsis; tap shows the whole title. */
+      /* Max two lines, then an ellipsis; tap shows the whole title. */
       display: -webkit-box; -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3; line-clamp: 3;
+      -webkit-line-clamp: 2; line-clamp: 2;
       overflow: hidden; overflow-wrap: anywhere;
     }
+    /* Only a title cut short is tappable, and shows it on hover. */
+    .ep-title.more { cursor: pointer; }
     .ep-title.full { -webkit-line-clamp: unset; line-clamp: none; }
     .ep-title.loading { color: #C8A882; font-weight: 600; animation: title-pulse 1.4s ease-in-out infinite; }
     @keyframes title-pulse { 50% { opacity: 0.45; } }
@@ -835,10 +837,21 @@
       el.title = loading ? '' : text;
       el.classList.remove('full');
       el.classList.toggle('loading', loading);
+      _markMore();
     }
+    // Whether the clamped title hides some of itself; left as it is while
+    // the title is open in full.
+    function _markMore() {
+      const el = document.getElementById('ep-title');
+      if (el.classList.contains('full')) return;
+      el.classList.toggle('more', el.scrollHeight > el.clientHeight + 1);
+    }
+    window.addEventListener('resize', _markMore);
     // No hover on phones: tapping a clamped title shows it in full.
-    document.getElementById('ep-title').addEventListener('click',
-      e => e.currentTarget.classList.toggle('full'));
+    document.getElementById('ep-title').addEventListener('click', e => {
+      const el = e.currentTarget;
+      if (el.classList.contains('more')) el.classList.toggle('full');
+    });
 
     function _applyTitles(epTitle, podTitle) {
       epTitle = decodeEntities(epTitle);
