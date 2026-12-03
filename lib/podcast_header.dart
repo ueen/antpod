@@ -2,6 +2,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'app_database.dart';
+import 'cover_image.dart';
 import 'html_utils.dart';
 import 'l10n/app_localizations.dart';
 import 'share_utils.dart';
@@ -122,7 +123,9 @@ class _PodcastHeaderState extends State<PodcastHeader> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: CachedNetworkImage(
+                    child: local
+                        ? const LocalCover(size: 60)
+                        : CachedNetworkImage(
                       imageUrl: widget.imageUrl,
                       width: 60, height: 60, fit: BoxFit.cover,
                       fadeInDuration: const Duration(milliseconds: 300),

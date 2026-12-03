@@ -119,6 +119,8 @@ class _HomeScreenState extends State<HomeScreen> {
   // Preview (unsubscribed podcast header + episodes)
   PodcastResult? _previewResult;
   _FeedMode _previewFrom = _FeedMode.discover;
+  // Opened from the podcasts grid (the local files): back goes there again.
+  bool _previewFromGrid = false;
   bool _previewLoading = false;
 
   StreamSubscription<Uri>? _linkSub;
@@ -509,6 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _previewResult = result.copyWith(imageUrl: ''); // placeholder until the RSS cover
       _previewLoading = true;
+      _previewFromGrid = _mode == _FeedMode.feed && _filter.podcasts;
       _previewFrom = _mode;
       _mode = _FeedMode.previewPodcast;
       _filter = _filter.copyWith(podcasts: true);
@@ -554,7 +557,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _mode = target;
       _previewResult = null;
-      _filter = _filter.copyWith(podcasts: false);
+      _filter = _filter.copyWith(
+          podcasts: _previewFromGrid && target == _FeedMode.feed);
     });
     // Discover may never have loaded (app opened straight into a preview).
     if (_mode == _FeedMode.discover && _trending.isEmpty) _loadDiscover();
@@ -772,6 +776,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _previewResult = PodcastResult.fromPodcast(podcast);
       _previewLoading = false;
       _previewFrom = _FeedMode.feed;   // back → home
+      _previewFromGrid = false;
       _mode = _FeedMode.previewPodcast;
       _filterPodcastId = null;
       _filterPodcast = null;
@@ -1013,7 +1018,14 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _onPodcastTileSelect(Podcast pod) => _enterPodcastFilter(pod);
+  void _onPodcastTileSelect(Podcast pod) {
+    if (pod.id == AppDatabase.localFeed) {
+      _openPreview(PodcastResult.feed(AppDatabase.localFeed,
+          title: AppLocalizations.of(context)!.localFiles));
+    } else {
+      _enterPodcastFilter(pod);
+    }
+  }
 
   // ── Refresh ───────────────────────────────────────────────────────────────
 

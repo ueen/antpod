@@ -230,6 +230,8 @@ class _MiniCard extends StatelessWidget {
         (p) => p.currentEpisode?.coverUrl ?? '');
     final podcastImageUrl = context.select<PlayerProvider, String>(
         (p) => p.currentEpisode?.podcastImageUrl ?? '');
+    final local = context.select<PlayerProvider, bool>(
+        (p) => p.currentEpisode?.isLocal ?? false);
     final title = context.select<PlayerProvider, String>(
         (p) => p.currentEpisode?.title ?? '');
     final podcastTitle = context.select<PlayerProvider, String>(
@@ -295,11 +297,13 @@ class _MiniCard extends StatelessWidget {
                         url: imageUrl,
                         fallbackUrl: podcastImageUrl,
                         size: 44,
-                        placeholder: Container(
-                          width: 44, height: 44,
-                          color: cs.inversePrimary,
-                          child: const Icon(Icons.podcasts_rounded),
-                        ),
+                        placeholder: local
+                            ? const LocalCover(size: 44, iconSize: 24)
+                            : Container(
+                                width: 44, height: 44,
+                                color: cs.inversePrimary,
+                                child: const Icon(Icons.podcasts_rounded),
+                              ),
                         loading: const SizedBox(width: 44, height: 44),
                       ),
                     ),
@@ -1736,7 +1740,9 @@ class _ChapterCover extends StatelessWidget {
             ? fallbackUrl
             : player.currentEpisode?.podcastImageUrl ?? '',
         size: dim,
-        placeholder: SizedBox(width: dim, height: dim),
+        placeholder: player.currentEpisode?.isLocal ?? false
+            ? LocalCover(size: dim, iconSize: dim * 0.3)
+            : SizedBox(width: dim, height: dim),
       );
     }
 

@@ -54,3 +54,24 @@ class CoverImage extends StatelessWidget {
     return one(url, () => one(fallback, () => placeholder));
   }
 }
+
+/// The local files' own cover, for a file without one of its own: an audio
+/// file on the theme's colour, plainly not a cover still loading. Fills its
+/// box when [size] is null.
+class LocalCover extends StatelessWidget {
+  final double? size;
+  final double iconSize;
+  const LocalCover({super.key, this.size, this.iconSize = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: size, height: size,
+      color: cs.primaryContainer,
+      alignment: Alignment.center,
+      child: Icon(Icons.audio_file_rounded,
+          size: iconSize, color: cs.onPrimaryContainer),
+    );
+  }
+}
