@@ -218,7 +218,7 @@ class _RenderStableTopSliver extends RenderSliverToBoxAdapter {
 // Ant spinner — a ring of 8 dots turning slowly clockwise while two
 // "prominent" highlights hop dot-to-dot, each hop a short crossfade (next dot
 // fades in while the previous one fades out). One circles counterclockwise,
-// the other clockwise from a quarter turn further on, a sixth faster, so
+// the other clockwise from a quarter turn further on, a third faster, so
 // where they cross wanders round the ring.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -268,10 +268,10 @@ class AntsPainter extends CustomPainter {
     // The ring turns 12 dot-positions clockwise per cycle. The first
     // highlight steps 60 dots counterclockwise against it (net: six turns
     // counterclockwise per cycle); the second, starting 2 dots (a quarter
-    // turn) on, steps 44 dots clockwise with it (net: seven turns clockwise).
+    // turn) on, steps 52 dots clockwise with it (net: eight turns clockwise).
     // Both loop seamlessly: their steps match the ring's mod 8.
     final ccw = _prominence((progress * 60 + j) % dotCount);
-    final cw = _prominence((progress * 44 - j + 2) % dotCount);
+    final cw = _prominence((progress * 52 - j + 2) % dotCount);
     return ccw > cw ? ccw : cw;
   }
 
