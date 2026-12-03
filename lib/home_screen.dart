@@ -121,6 +121,8 @@ class _HomeScreenState extends State<HomeScreen> {
   _FeedMode _previewFrom = _FeedMode.discover;
   // Opened from the podcasts grid (the local files): back goes there again.
   bool _previewFromGrid = false;
+  // A subscribed podcast's page opened from the grid: back goes there too.
+  bool _filterFromGrid = false;
   bool _previewLoading = false;
 
   StreamSubscription<Uri>? _linkSub;
@@ -486,8 +488,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _exitToFeed() {
+  /// Home; to the podcasts grid with [grid].
+  void _exitToFeed({bool grid = false}) {
     setState(() {
+      _filterFromGrid = false;
       _mode = _FeedMode.feed;
       _filterPodcastId = null;
       _filterPodcast = null;
@@ -495,8 +499,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _searchQuery = '';
       _searchCtrl.clear();
       _unifiedSearchResults = [];
-      _filter = _filter.copyWith(podcasts: false);
+      _filter = _filter.copyWith(podcasts: grid);
     });
+  }
+
+  /// Back out of a podcast's page or a preview, to where it was opened from.
+  void _leavePodcast() {
+    if (_mode == _FeedMode.previewPodcast) {
+      _exitPreview();
+    } else {
+      _exitToFeed(grid: _mode == _FeedMode.podcastFilter && _filterFromGrid);
+    }
   }
 
   // ── Preview unsubscribed podcast ──────────────────────────────────────────
@@ -576,8 +589,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _mode = target;
       _previewResult = null;
+      // A podcast's page has the Podcasts chip on, like the grid.
       _filter = _filter.copyWith(
-          podcasts: _previewFromGrid && target == _FeedMode.feed);
+          podcasts: target == _FeedMode.podcastFilter ||
+              (_previewFromGrid && target == _FeedMode.feed));
     });
     // Discover may never have loaded (app opened straight into a preview).
     if (_mode == _FeedMode.discover && _trending.isEmpty) _loadDiscover();
@@ -771,7 +786,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e, st) {
       debugPrint('[unsub] ERROR: $e\n$st');
     } finally {
-      if (mounted) _exitToFeed();
+      if (mounted) _exitToFeed(grid: _filterFromGrid);
     }
   }
 
@@ -794,8 +809,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _previewResult = PodcastResult.fromPodcast(podcast);
       _previewLoading = false;
-      _previewFrom = _FeedMode.feed;   // back → home
-      _previewFromGrid = false;
+      _previewFrom = _FeedMode.feed;   // back → home, or the grid it came from
+      _previewFromGrid = _filterFromGrid;
       _mode = _FeedMode.previewPodcast;
       _filterPodcastId = null;
       _filterPodcast = null;
@@ -1030,6 +1045,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _enterPodcastFilter(Podcast podcast) {
     setState(() {
+      _filterFromGrid = _filter.podcasts &&
+          (_mode == _FeedMode.feed ||
+              (_mode == _FeedMode.podcastFilter && _filterFromGrid));
       _mode = _FeedMode.podcastFilter;
       _filterPodcastId = podcast.id;
       _filterPodcast = podcast;
@@ -1140,11 +1158,7 @@ class _HomeScreenState extends State<HomeScreen> {
       canPop: _mode == _FeedMode.feed,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_mode == _FeedMode.previewPodcast) {
-          _exitPreview();
-        } else {
-          _exitToFeed();
-        }
+        _leavePodcast();
       },
       child: Scaffold(
         backgroundColor: cs.surface,
@@ -1162,7 +1176,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     searchOpen: searchOpen,
                     searchCtrl: _searchCtrl, filter: _effectiveFilter,
                     l10n: l10n, cs: cs,
-                    onBack: _mode == _FeedMode.previewPodcast ? _exitPreview : _exitToFeed,
+                    onBack: _leavePodcast,
                     onSearchChanged: _onSearchChanged,
                     onClearSearch: () => setState(() {
                       _searchQuery = ''; _searchCtrl.clear(); 
