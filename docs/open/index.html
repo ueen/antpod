@@ -83,7 +83,8 @@
     .ep-title.loading { color: #C8A882; font-weight: 600; animation: title-pulse 1.4s ease-in-out infinite; }
     @keyframes title-pulse { 50% { opacity: 0.45; } }
     .title-row {
-      display: flex; align-items: center; gap: 0.5rem;
+      /* The shownotes button sits on the title's last line. */
+      display: flex; align-items: flex-end; gap: 0.5rem;
       margin-bottom: 0.75rem;
     }
     .desc-btn {
