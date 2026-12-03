@@ -121,5 +121,6 @@
   "addAudioFile": "Aggiungi file audio",
   "editTitle": "Modifica titolo",
   "saveTitle": "Salva",
-  "fileOpenFailed": "Impossibile aprire il file"
+  "fileOpenFailed": "Impossibile aprire il file",
+  "addingFiles": "Aggiunta dei file…"
 }

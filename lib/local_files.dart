@@ -20,8 +20,23 @@ class LocalFiles {
   ];
 
   /// Lets the user pick audio files and adds them; the new episodes, in the
-  /// order picked; null when cancelled.
-  static Future<List<Episode>?> pick(AppDatabase db, String feedTitle) async {
+  /// order picked; null when cancelled. [onAdding] once they're picked,
+  /// before the copying, which takes a while for an audiobook.
+  static Future<List<Episode>?> pick(AppDatabase db, String feedTitle,
+      {void Function()? onAdding}) async {
+    final added = <Episode>[];
+    if (Platform.isAndroid) {
+      // Not file_selector: it reads the whole file into memory first.
+      final uris = await _files.invokeListMethod<String>(
+          'pickAudio', {'extensions': extensions});
+      if (uris == null) return null;
+      if (uris.isNotEmpty) onAdding?.call();
+      for (final u in uris) {
+        final ep = await open(db, Uri.parse(u), feedTitle: feedTitle);
+        if (ep != null) added.add(ep);
+      }
+      return added;
+    }
     final files = await openFiles(acceptedTypeGroups: [
       const XTypeGroup(
         label: 'audio',
@@ -31,7 +46,7 @@ class LocalFiles {
       ),
     ]);
     if (files.isEmpty) return null;
-    final added = <Episode>[];
+    onAdding?.call();
     for (final f in files) {
       final ep = await add(db, f.path, name: f.name, feedTitle: feedTitle);
       if (ep != null) added.add(ep);

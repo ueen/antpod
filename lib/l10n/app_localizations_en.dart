@@ -432,4 +432,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileOpenFailed => 'Couldn\'t open the file';
+
+  @override
+  String get addingFiles => 'Adding files…';
 }
