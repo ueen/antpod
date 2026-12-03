@@ -354,6 +354,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _openPreview(PodcastResult.feed(AppDatabase.localFeed,
           title: l10n.localFiles));
     }
+    // Like a podcast just subscribed to: back goes home, where they now are.
+    _previewFrom = _FeedMode.feed;
     unawaited(_playFromLink(added.first));
   }
 
@@ -563,10 +565,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _exitPreview() async {
     var target = _previewFrom;
-    // Without subscriptions home is empty, so Discover stands in for it
-    // (a linked preview on a fresh install, or the last podcast unsubscribed).
+    // Without subscriptions or local files home is empty, so Discover stands
+    // in for it (a linked preview on a fresh install, or the last podcast
+    // unsubscribed).
     if (target == _FeedMode.feed) {
-      final pods = await context.read<AppDatabase>().getAllPodcasts();
+      final pods = await context.read<AppDatabase>().watchGridPodcasts().first;
       if (!mounted || _mode != _FeedMode.previewPodcast) return;
       if (pods.isEmpty) target = _FeedMode.discover;
     }
