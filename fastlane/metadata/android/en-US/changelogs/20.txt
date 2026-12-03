@@ -5,4 +5,5 @@ AntPod 1.0 is here! 🐜
 • Make it yours: adaptive, light or dark theme, in five languages
 • Backup & OPML: move phones in one file, or bring your shows along
 • Trends: browse the charts of any country
+• Local files: play audiobooks and audio files from your phone
 • Plus a warm new look, smooth animations and many smaller improvements
