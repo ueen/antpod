@@ -79,6 +79,8 @@
       -webkit-line-clamp: 2; line-clamp: 2;
       overflow: hidden; overflow-wrap: anywhere;
     }
+    /* A podcast's own page: its name gets a third line. */
+    .ep-title.podcast { -webkit-line-clamp: 3; line-clamp: 3; }
     .ep-title.full { -webkit-line-clamp: unset; line-clamp: none; }
     .ep-title.loading { color: #C8A882; font-weight: 600; animation: title-pulse 1.4s ease-in-out infinite; }
     @keyframes title-pulse { 50% { opacity: 0.45; } }
@@ -834,6 +836,7 @@
       el.textContent = text;
       el.title = loading ? '' : text;
       el.classList.remove('full');
+      el.classList.toggle('podcast', !h);
       el.classList.toggle('loading', loading);
     }
     // No hover on phones: tapping a clamped title shows it in full.
