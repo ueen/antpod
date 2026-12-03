@@ -691,46 +691,56 @@ class _EpisodeMetadata extends StatelessWidget {
         const SizedBox(height: 3),
         Row(
           children: [
-            // Fades between states; the date slides aside when one appears.
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: episode.isFinished && !isCurrent
-                    ? _statusIcon('played', Icons.check_circle_rounded,
-                        cs.onSurfaceVariant)
-                    : episode.isDownloaded
-                        ? _statusIcon('downloaded', Icons.download_done_rounded,
-                            cs.primary)
-                        : episode.markedForDownload
-                            ? _statusIcon('marked', Icons.download_rounded,
-                                cs.primary)
-                            : const SizedBox.shrink(key: ValueKey('none')),
+            Expanded(
+              child: Row(
+                children: [
+                  // Fades between states; the date slides aside when one appears.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: episode.isFinished && !isCurrent
+                          ? _statusIcon('played', Icons.check_circle_rounded,
+                              cs.onSurfaceVariant)
+                          : episode.isDownloaded
+                              ? _statusIcon('downloaded', Icons.download_done_rounded,
+                                  cs.primary)
+                              : episode.markedForDownload
+                                  ? _statusIcon('marked', Icons.download_rounded,
+                                      cs.primary)
+                                  : const SizedBox.shrink(key: ValueKey('none')),
+                    ),
+                  ),
+                  if (offFeed) ...[
+                    _statusIcon('offFeed', Icons.link_off_rounded, cs.onSurfaceVariant),
+                    Text(
+                      '${AppLocalizations.of(context)!.offFeed}  ·  ',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                  Text(
+                    DateFormat('d. MMM yyyy',
+                            Localizations.localeOf(context).toString())
+                        .format(episode.publishDate),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  if (episode.durationSeconds > 0)
+                    Flexible(
+                      child: Text(
+                        '  ·  ${formatDuration(episode.durationSeconds)}',
+                        maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                ],
               ),
             ),
+            // At the end of the line, apart from the playback states.
             if (episode.isFavorite)
-              _statusIcon('favorite', Icons.favorite_rounded, cs.tertiary),
-            if (offFeed) ...[
-              _statusIcon('offFeed', Icons.link_off_rounded, cs.onSurfaceVariant),
-              Text(
-                '${AppLocalizations.of(context)!.offFeed}  ·  ',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ],
-            Text(
-              DateFormat('d. MMM yyyy',
-                      Localizations.localeOf(context).toString())
-                  .format(episode.publishDate),
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-            ),
-            if (episode.durationSeconds > 0)
-              Flexible(
-                child: Text(
-                  '  ·  ${formatDuration(episode.durationSeconds)}',
-                  maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                ),
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(Icons.favorite_rounded, size: 12, color: cs.tertiary),
               ),
           ],
         ),
