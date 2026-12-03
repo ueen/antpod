@@ -19,16 +19,26 @@ import java.io.File
  *                               app ([EpisodesProvider]); false when no app
  *                               could.
  *   copyUri(uri)                copies an opened file (a content:// uri
- *                               from "open with") into the cache under its
- *                               own name; its path.
+ *                               from "open with" or pickAudio) into the
+ *                               cache under its own name; its path.
+ *   pickAudio(extensions)       lets the user pick audio files; their uris
+ *                               (audio types, or a name with one of
+ *                               [extensions]), null when cancelled. Only the
+ *                               uris: file_selector would hand Dart the
+ *                               whole file in memory, too much for an
+ *                               audiobook.
  */
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val SAVE_REQUEST = 0x5A7E
+        private const val PICK_REQUEST = 0x5A7F
     }
 
     /** The file being saved and the call waiting for the picker. */
     private var pendingSave: Pair<File, MethodChannel.Result>? = null
+
+    /** The call waiting for the audio picker, and the extensions it takes. */
+    private var pendingPick: Pair<List<String>, MethodChannel.Result>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -43,6 +53,7 @@ class MainActivity : AudioServiceActivity() {
                     )
                     "openDownloads" -> result.success(openDownloads())
                     "copyUri" -> copyUri(Uri.parse(call.argument<String>("uri")!!), result)
+                    "pickAudio" -> pickAudio(call.argument<List<String>>("extensions")!!, result)
                     else -> result.notImplemented()
                 }
             }
@@ -63,9 +74,50 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun pickAudio(extensions: List<String>, result: MethodChannel.Result) {
+        pendingPick?.second?.success(null)
+        pendingPick = extensions to result
+        // m4b audiobooks are often typed as plain bytes: filtered by name below.
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("audio/*", "application/ogg", "application/octet-stream"),
+            )
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        try {
+            startActivityForResult(intent, PICK_REQUEST)
+        } catch (e: ActivityNotFoundException) {
+            pendingPick = null
+            result.error("no_picker", e.message, null)
+        }
+    }
+
+    private fun picked(data: Intent?, extensions: List<String>): List<String> {
+        val uris = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
+        } else {
+            data?.data?.let { uris.add(it) }
+        }
+        return uris.filter { uri ->
+            val type = contentResolver.getType(uri) ?: ""
+            type.startsWith("audio/") || type == "application/ogg" ||
+                displayName(uri).substringAfterLast('.', "").lowercase() in extensions
+        }.map { it.toString() }
+    }
+
     @Deprecated("FlutterActivity is no ComponentActivity: no result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_REQUEST) {
+            val (extensions, result) = pendingPick ?: return
+            pendingPick = null
+            result.success(if (resultCode == RESULT_OK) picked(data, extensions) else null)
+            return
+        }
         if (requestCode != SAVE_REQUEST) return
         val (file, result) = pendingSave ?: return
         pendingSave = null
@@ -90,16 +142,25 @@ class MainActivity : AudioServiceActivity() {
         }.start()
     }
 
+    /** The file name [uri] goes by, else "audio". */
+    private fun displayName(uri: Uri): String {
+        val name = try {
+            contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (e: Exception) {
+            null
+        } ?: uri.lastPathSegment ?: "audio"
+        return name.substringAfterLast('/').ifBlank { "audio" }
+    }
+
     /** [uri] into a folder of its own in the cache, off the main thread. */
     private fun copyUri(uri: Uri, result: MethodChannel.Result) {
         Thread {
             val path = try {
-                var name = contentResolver.query(
-                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
-                )?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                } ?: uri.lastPathSegment ?: "audio"
-                name = name.substringAfterLast('/').ifBlank { "audio" }
+                val name = displayName(uri)
                 val dir = File(cacheDir, "open/${System.nanoTime()}").apply { mkdirs() }
                 val dest = File(dir, name)
                 contentResolver.openInputStream(uri)!!.use { input ->

@@ -182,5 +182,6 @@
   "editTitle": "Edit title",
   "saveTitle": "Save",
   "fileOpenFailed": "Couldn't open the file",
+  "addingFiles": "Adding files…",
   "@localFiles": {"description": "Name of the feed that holds audio files added from the phone"}
 }

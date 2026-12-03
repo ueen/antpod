@@ -323,13 +323,29 @@ class _HomeScreenState extends State<HomeScreen> {
   /// first one playing.
   Future<void> _addLocalFiles() async {
     final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    var adding = false;
     final added = await LocalFiles.pick(
-        context.read<AppDatabase>(), l10n.localFiles);
+        context.read<AppDatabase>(), l10n.localFiles, onAdding: () {
+      // An audiobook takes a while to copy.
+      adding = true;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          duration: const Duration(minutes: 10),
+          content: Row(children: [
+            const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 16),
+            Text(l10n.addingFiles),
+          ]),
+        ));
+    });
+    if (adding) messenger.hideCurrentSnackBar();
     if (!mounted || added == null) return;
     if (added.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.fileOpenFailed)));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.fileOpenFailed)));
       return;
     }
     if (_mode != _FeedMode.previewPodcast ||

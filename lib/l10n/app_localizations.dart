@@ -832,6 +832,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the file'**
   String get fileOpenFailed;
+
+  /// No description provided for @addingFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding files…'**
+  String get addingFiles;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
