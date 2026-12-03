@@ -835,22 +835,27 @@
       text = decodeEntities(text);
       el.textContent = text;
       el.title = loading ? '' : text;
-      el.classList.remove('full');
+      el.classList.remove('full', 'more');
       el.classList.toggle('loading', loading);
-      _markMore();
     }
-    // Whether the clamped title hides some of itself; left as it is while
-    // the title is open in full.
-    function _markMore() {
-      const el = document.getElementById('ep-title');
-      if (el.classList.contains('full')) return;
-      el.classList.toggle('more', el.scrollHeight > el.clientHeight + 1);
+    // Whether the title is taller unclamped, i.e. cut short (open in full,
+    // it stays tappable to fold it again). Measured when hovered or tapped:
+    // by then it's laid out, fonts and all.
+    function _markMore(el) {
+      if (el.classList.contains('full')) return true;
+      const clamped = el.getBoundingClientRect().height;
+      el.classList.add('full');
+      const whole = el.getBoundingClientRect().height;
+      el.classList.remove('full', 'more');
+      const more = whole > clamped + 1;
+      el.classList.toggle('more', more);
+      return more;
     }
-    window.addEventListener('resize', _markMore);
+    const _titleEl = document.getElementById('ep-title');
+    _titleEl.addEventListener('pointerenter', () => _markMore(_titleEl));
     // No hover on phones: tapping a clamped title shows it in full.
-    document.getElementById('ep-title').addEventListener('click', e => {
-      const el = e.currentTarget;
-      if (el.classList.contains('more')) el.classList.toggle('full');
+    _titleEl.addEventListener('click', () => {
+      if (_markMore(_titleEl)) _titleEl.classList.toggle('full');
     });
 
     function _applyTitles(epTitle, podTitle) {
