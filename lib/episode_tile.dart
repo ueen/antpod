@@ -239,7 +239,7 @@ class EpisodeTile extends StatelessWidget {
         episode: episode,
         cs: cs,
         l10n: l10n,
-        onMarkPlayed: !episode.isFinished
+        onMarkPlayed: !episode.isFinished || isCurrent
             ? () async {
                 final player = context.read<PlayerProvider>();
                 Navigator.pop(context);
@@ -333,7 +333,10 @@ class EpisodeTile extends StatelessWidget {
     final db = context.read<AppDatabase>();
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final dimmed = episode.isFinished && !isCurrent;
+    // A played episode playing again counts as unplayed: the DB keeps
+    // isFinished until its first position save.
+    final finished = episode.isFinished && !isCurrent;
+    final dimmed = finished;
     final opacity = dimmed ? _kFinishedOpacity : 1.0;
 
     final ringProgress = episode.isDownloaded ? 1.0 : dlProgress;
@@ -341,7 +344,8 @@ class EpisodeTile extends StatelessWidget {
     final isMarked = episode.markedForDownload;
 
     return _StickySwipeable(
-      startBackground: _PlayedSwipeBackground(episode: episode, cs: cs, l10n: l10n),
+      startBackground: _PlayedSwipeBackground(
+          episode: episode, finished: finished, cs: cs, l10n: l10n),
       endBackground: _DownloadSwipeBackground(
           episode: episode, cs: cs, l10n: l10n,
           isDownloading: isDownloading, isMarked: isMarked),
@@ -350,7 +354,7 @@ class EpisodeTile extends StatelessWidget {
           await _removeTemp(context, isDownloading: isDownloading);
         } else {
           await context.read<PlayerProvider>()
-              .setPlayed(episode.id, !episode.isFinished);
+              .setPlayed(episode.id, !finished);
         }
       },
       onSwipeEnd: () async {
@@ -545,9 +549,11 @@ class _StickySwipeableState extends State<_StickySwipeable>
 
 class _PlayedSwipeBackground extends StatelessWidget {
   final Episode episode;
+  final bool finished;
   final ColorScheme cs;
   final AppLocalizations l10n;
-  const _PlayedSwipeBackground({required this.episode, required this.cs, required this.l10n});
+  const _PlayedSwipeBackground({required this.episode, required this.finished,
+      required this.cs, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
@@ -569,7 +575,6 @@ class _PlayedSwipeBackground extends StatelessWidget {
         ),
       );
     }
-    final finished = episode.isFinished;
     return Container(
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.only(left: 24),
