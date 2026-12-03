@@ -113,6 +113,7 @@ void main() {
             appleApi: appleApi,
             onAppleApiOn: () => appleOn++,
             onLoadMore: () async {},
+            onAddFile: () {},
           )));
       await tester.pump();
     }

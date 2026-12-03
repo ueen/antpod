@@ -123,6 +123,9 @@ class Episodes extends Table {
 extension EpisodeCover on Episode {
   String get coverUrl =>
       imageUrl != null && imageUrl!.isNotEmpty ? imageUrl! : podcastImageUrl;
+
+  /// An audio file added from the device (see LocalFiles), not a feed's.
+  bool get isLocal => podcastId == AppDatabase.localFeed;
 }
 
 // ─── Stream helpers ───────────────────────────────────────────────────────────
@@ -141,6 +144,7 @@ bool _episodeListEqual(List<Episode> a, List<Episode> b, String? liveId) {
         x.markedForDownload != y.markedForDownload ||
         x.isFavorite != y.isFavorite ||
         x.durationSeconds != y.durationSeconds ||
+        x.title != y.title ||
         x.imageUrl != y.imageUrl ||
         x.localPath != y.localPath ||
         (x.lastPositionMs != y.lastPositionMs && x.id != liveId)) {
@@ -171,6 +175,9 @@ class AppDatabase extends _$AppDatabase {
 
   /// Over any executor, e.g. `NativeDatabase.memory()` in tests.
   AppDatabase.forTesting(super.e);
+
+  /// The temp feed audio files added from the device go to (see LocalFiles).
+  static const localFeed = 'antpod:local';
 
   /// The episode the player is on, set by PlayerProvider. List streams skip
   /// its position-only changes while it plays; every other position change
@@ -437,10 +444,7 @@ class AppDatabase extends _$AppDatabase {
           ..where((e) => e.isDownloaded.equals(true)))
         .get();
     for (final ep in eps) {
-      if (ep.localPath != null) {
-        final f = File(ep.localPath!);
-        try { if (f.existsSync()) f.deleteSync(); } catch (_) {}
-      }
+      deleteFilesOf(ep);
     }
     final keepFavorites = pod != null &&
         await (select(episodes)
@@ -1040,18 +1044,32 @@ class AppDatabase extends _$AppDatabase {
     final ep = await (select(episodes)..where((e) => e.id.equals(id)))
         .getSingleOrNull();
     if (ep == null) return;
-    if (ep.localPath != null) {
-      final f = File(ep.localPath!);
-      if (f.existsSync()) f.deleteSync();
+    deleteFilesOf(ep);
+    if (ep.isLocal) {
+      // Nothing left to play: the episode goes with its file.
+      await (delete(episodes)..where((e) => e.id.equals(id))).go();
+    } else {
+      await (update(episodes)..where((e) => e.id.equals(id))).write(
+        const EpisodesCompanion(
+          isDownloaded: Value(false),
+          localPath: Value(null),
+          downloadTaskId: Value(null),
+        ),
+      );
     }
-    await (update(episodes)..where((e) => e.id.equals(id))).write(
-      const EpisodesCompanion(
-        isDownloaded: Value(false),
-        localPath: Value(null),
-        downloadTaskId: Value(null),
-      ),
-    );
     if (!ep.isSubscribed) await cleanupTempFeedIfDone(ep.podcastId);
+  }
+
+  /// Deletes [ep]'s downloaded file, and for a local file also the cover
+  /// taken out of its tags.
+  static void deleteFilesOf(Episode ep) {
+    for (final path in [ep.localPath, if (ep.isLocal) ep.imageUrl]) {
+      if (path == null || !path.startsWith('/')) continue;
+      try {
+        final f = File(path);
+        if (f.existsSync()) f.deleteSync();
+      } catch (_) {}
+    }
   }
 
   /// Delete local files of episodes finished more than 2 days ago, temp ones
@@ -1068,12 +1086,14 @@ class AppDatabase extends _$AppDatabase {
         .get();
     if (finished.isEmpty) return;
     for (final ep in finished) {
-      if (ep.localPath != null) {
-        final f = File(ep.localPath!);
-        if (f.existsSync()) f.deleteSync();
-      }
+      deleteFilesOf(ep);
     }
-    final ids = finished.map((e) => e.id).toList();
+    // Local files have nothing to stream once their file is gone.
+    final local = [for (final e in finished) if (e.isLocal) e.id];
+    if (local.isNotEmpty) {
+      await (delete(episodes)..where((e) => e.id.isIn(local))).go();
+    }
+    final ids = [for (final e in finished) if (!e.isLocal) e.id];
     await (update(episodes)..where((e) => e.id.isIn(ids))).write(
       const EpisodesCompanion(
         isDownloaded: Value(false),
@@ -1139,10 +1159,7 @@ class AppDatabase extends _$AppDatabase {
 
     if (stale.isNotEmpty) {
       for (final ep in stale) {
-        if (ep.localPath != null) {
-          final f = File(ep.localPath!);
-          if (f.existsSync()) f.deleteSync();
-        }
+        deleteFilesOf(ep);
       }
       final ids = stale.map((e) => e.id).toList();
       await (delete(episodes)..where((e) => e.id.isIn(ids))).go();
@@ -1184,10 +1201,7 @@ class AppDatabase extends _$AppDatabase {
   /// Delete a temp podcast with all its episodes and their files.
   Future<void> _purgeTempFeed(String podcastId, List<Episode> eps) async {
     for (final ep in eps) {
-      if (ep.localPath != null) {
-        final f = File(ep.localPath!);
-        if (f.existsSync()) f.deleteSync();
-      }
+      deleteFilesOf(ep);
     }
     if (eps.isNotEmpty) {
       final ids = eps.map((e) => e.id).toList();
@@ -1211,10 +1225,7 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
     if (ep == null) return;
     if (!ep.isSubscribed) {
-      if (ep.localPath != null) {
-        final f = File(ep.localPath!);
-        if (f.existsSync()) f.deleteSync();
-      }
+      deleteFilesOf(ep);
       await (delete(episodes)..where((e) => e.id.equals(id))).go();
       await cleanupTempFeedIfDone(ep.podcastId);
     }
@@ -1229,9 +1240,11 @@ class AppDatabase extends _$AppDatabase {
     final ep = await (select(episodes)..where((e) => e.id.equals(id)))
         .getSingleOrNull();
     if (ep == null || ep.isSubscribed) return;
-    if (ep.localPath != null) {
-      final f = File(ep.localPath!);
-      if (f.existsSync()) f.deleteSync();
+    deleteFilesOf(ep);
+    if (ep.isLocal) {
+      // No feed to list it again: a local file goes for good.
+      await (delete(episodes)..where((e) => e.id.equals(id))).go();
+      return cleanupTempFeedIfDone(ep.podcastId);
     }
     await (update(episodes)..where((e) => e.id.equals(id))).write(
       const EpisodesCompanion(
@@ -1313,6 +1326,18 @@ class AppDatabase extends _$AppDatabase {
 
   Future<Episode?> getEpisode(String id) =>
       (select(episodes)..where((e) => e.id.equals(id))).getSingleOrNull();
+
+  /// A new title, for a local file whose tags had none or a poor one.
+  Future<void> setEpisodeTitle(String id, String title) =>
+      (update(episodes)..where((e) => e.id.equals(id)))
+          .write(EpisodesCompanion(title: Value(title)));
+
+  /// The length the audio reported, for an episode its feed gave none (and
+  /// a local file).
+  Future<void> setDurationIfUnknown(String id, int seconds) =>
+      (update(episodes)
+            ..where((e) => e.id.equals(id) & e.durationSeconds.equals(0)))
+          .write(EpisodesCompanion(durationSeconds: Value(seconds)));
 
   Stream<Episode?> watchEpisode(String id) =>
       (select(episodes)..where((e) => e.id.equals(id))).watchSingleOrNull();

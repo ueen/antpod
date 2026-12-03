@@ -116,5 +116,10 @@
   "importUnreadable": "Die Datei ließ sich nicht lesen",
   "exportSaved": "Gespeichert",
   "exportFailed": "Die Datei ließ sich nicht speichern",
-  "offFeed": "nicht im Feed"
+  "offFeed": "nicht im Feed",
+  "localFiles": "Lokale Dateien",
+  "addAudioFile": "Audiodatei hinzufügen",
+  "editTitle": "Titel bearbeiten",
+  "saveTitle": "Speichern",
+  "fileOpenFailed": "Die Datei ließ sich nicht öffnen"
 }

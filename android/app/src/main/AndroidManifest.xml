@@ -49,6 +49,28 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="antpod.eu" android:pathPrefix="/open"/>
             </intent-filter>
+
+            <!-- Audio files opened with antpod: played as local files -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+            </intent-filter>
+            <!-- An audiobook some file managers type by extension only -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:host="*"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:pathPattern=".*\\.m4b"/>
+                <data android:pathPattern=".*\\..*\\.m4b"/>
+                <data android:pathPattern=".*\\..*\\..*\\.m4b"/>
+            </intent-filter>
         </activity>
 
         <!-- audio_service: background playback + lock screen / notification controls -->

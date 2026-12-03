@@ -1272,6 +1272,18 @@ class _PlayerSheet extends StatelessWidget {
     );
   }
 
+  /// A local file's title, when its tags had none or a poor one.
+  Future<void> _editTitle(BuildContext context, Episode ep) async {
+    final db = context.read<AppDatabase>();
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => _TitleDialog(title: ep.title),
+    );
+    if (title != null && title.isNotEmpty && title != ep.title) {
+      await db.setEpisodeTitle(ep.id, title);
+    }
+  }
+
   void _showSkipDialog(BuildContext context, PlayerProvider player,
       {required bool isForward}) {
     final options = [5, 10, 15, 30, 60, 90];
@@ -1460,12 +1472,16 @@ class _PlayerSheet extends StatelessWidget {
                   ),
                 ),
 
-                // Share
+                // Share; a local file has nothing to share, but a title
+                // to fix.
                 IconButton(
-                  onPressed: () => ShareUtils.shareEpisode(ep),
-                  icon: Icon(Icons.share_rounded,
+                  onPressed: ep.isLocal
+                      ? () => _editTitle(context, ep)
+                      : () => ShareUtils.shareEpisode(ep),
+                  icon: Icon(
+                      ep.isLocal ? Icons.edit_rounded : Icons.share_rounded,
                       size: 22, color: cs.primary),
-                  tooltip: l10n.shareEpisode,
+                  tooltip: ep.isLocal ? l10n.editTitle : l10n.shareEpisode,
                   padding: EdgeInsets.zero,
                   constraints:
                       const BoxConstraints(minWidth: 44, minHeight: 44),
@@ -1487,6 +1503,49 @@ class _PlayerSheet extends StatelessWidget {
             ),
             const SizedBox(height: 40),
           ],
+    );
+  }
+}
+
+class _TitleDialog extends StatefulWidget {
+  final String title;
+  const _TitleDialog({required this.title});
+
+  @override
+  State<_TitleDialog> createState() => _TitleDialogState();
+}
+
+class _TitleDialogState extends State<_TitleDialog> {
+  late final _ctrl = TextEditingController(text: widget.title)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.title.length);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.pop(context, _ctrl.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.editTitle),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        maxLines: null,
+        textInputAction: TextInputAction.done,
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (_) => _save(),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel)),
+        FilledButton(onPressed: _save, child: Text(l10n.saveTitle)),
+      ],
     );
   }
 }

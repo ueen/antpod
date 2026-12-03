@@ -802,6 +802,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'off feed'**
   String get offFeed;
+
+  /// Name of the feed that holds audio files added from the phone
+  ///
+  /// In en, this message translates to:
+  /// **'Local files'**
+  String get localFiles;
+
+  /// No description provided for @addAudioFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Add audio file'**
+  String get addAudioFile;
+
+  /// No description provided for @editTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit title'**
+  String get editTitle;
+
+  /// No description provided for @saveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get saveTitle;
+
+  /// No description provided for @fileOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the file'**
+  String get fileOpenFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
