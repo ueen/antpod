@@ -2,12 +2,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'app_binding.dart';
 import 'app_database.dart';
+import 'cover_image.dart';
 import 'html_utils.dart';
 import 'l10n/app_localizations.dart';
 import 'player_provider.dart';
@@ -141,6 +141,21 @@ class _MiniPlayerState extends State<MiniPlayer> {
     // Only _MiniProgress (the thin bar) rebuilds at 5Hz during playback.
     final hasEpisode = context.select<PlayerProvider, bool>((p) => p.hasEpisode);
     final sheet = _shown?.animation ?? kAlwaysDismissedAnimation;
+    // The episode is gone (it ran out, maybe in the background): the sheet
+    // has nothing left to show, so it goes down.
+    final open = _route;
+    if (!hasEpisode && open != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!open.isActive || context.read<PlayerProvider>().hasEpisode) {
+          return;
+        }
+        if (open.isCurrent) {
+          open.letGo(open: false);
+        } else {
+          open.navigator?.removeRoute(open);
+        }
+      });
+    }
 
     // Hidden while the sheet is out: its stand-in moves instead. Built the
     // same way either way, so the drag that opens the sheet goes on.
@@ -213,6 +228,8 @@ class _MiniCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final imageUrl = context.select<PlayerProvider, String>(
         (p) => p.currentEpisode?.coverUrl ?? '');
+    final podcastImageUrl = context.select<PlayerProvider, String>(
+        (p) => p.currentEpisode?.podcastImageUrl ?? '');
     final title = context.select<PlayerProvider, String>(
         (p) => p.currentEpisode?.title ?? '');
     final podcastTitle = context.select<PlayerProvider, String>(
@@ -274,13 +291,16 @@ class _MiniCard extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: CachedNetworkImage(
-                        imageUrl: imageUrl,
-                        width: 44, height: 44, fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Container(
+                      child: CoverImage(
+                        url: imageUrl,
+                        fallbackUrl: podcastImageUrl,
+                        size: 44,
+                        placeholder: Container(
+                          width: 44, height: 44,
                           color: cs.inversePrimary,
                           child: const Icon(Icons.podcasts_rounded),
                         ),
+                        loading: const SizedBox(width: 44, height: 44),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1459,7 +1479,12 @@ class _PlayerSheet extends StatelessWidget {
                     fontWeight: FontWeight.w700, fontSize: 15,
                     color: cs.onSurface)),
             const SizedBox(height: 8),
-            ShowNotes(description: ep.description, cs: cs),
+            ShowNotes(
+              description: ep.description,
+              cs: cs,
+              // Like a chapter: there, playing or not.
+              onSeek: player.seekTo,
+            ),
             const SizedBox(height: 40),
           ],
     );
@@ -1645,11 +1670,14 @@ class _ChapterCover extends StatelessWidget {
       );
     } else {
       final src = url.isNotEmpty ? url : fallbackUrl;
-      image = CachedNetworkImage(
+      image = CoverImage(
         key: ValueKey('cover_$src'),
-        imageUrl: src,
-        width: dim, height: dim, fit: BoxFit.cover,
-        errorWidget: (_, __, ___) => SizedBox(width: dim, height: dim),
+        url: src,
+        fallbackUrl: url.isNotEmpty
+            ? fallbackUrl
+            : player.currentEpisode?.podcastImageUrl ?? '',
+        size: dim,
+        placeholder: SizedBox(width: dim, height: dim),
       );
     }
 

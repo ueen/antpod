@@ -1,12 +1,12 @@
 // lib/episode_tile.dart
 import 'dart:math' as math;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'app_database.dart';
+import 'cover_image.dart';
 import 'download_provider.dart';
 import 'download_service.dart';
 import 'l10n/app_localizations.dart';
@@ -390,11 +390,11 @@ class EpisodeTile extends StatelessWidget {
                         onTap: onCoverTap,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: CachedNetworkImage(
-                            imageUrl: episode.coverUrl,
-                            width: 60, height: 60, fit: BoxFit.cover,
-                            placeholder: (_, __) => _CoverPlaceholder(cs: cs),
-                            errorWidget: (_, __, ___) => _CoverPlaceholder(cs: cs),
+                          child: CoverImage(
+                            url: episode.coverUrl,
+                            fallbackUrl: episode.podcastImageUrl,
+                            size: 60,
+                            placeholder: _CoverPlaceholder(cs: cs),
                           ),
                         ),
                       ),
@@ -665,10 +665,12 @@ class _EpisodeMetadata extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The current episode's bar runs on the player's duration (see
-    // _LiveProgressBar), so a feed without durations still gets one.
-    final showProgress = !episode.isFinished &&
-        (isCurrent ||
-            (episode.durationSeconds > 0 && episode.lastPositionMs > 0));
+    // _LiveProgressBar), so a feed without durations still gets one. A
+    // played one heard again too: its row says played until the first save.
+    final showProgress = isCurrent ||
+        (!episode.isFinished &&
+            episode.durationSeconds > 0 &&
+            episode.lastPositionMs > 0);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -691,7 +693,7 @@ class _EpisodeMetadata extends StatelessWidget {
               curve: Curves.easeOut,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
-                child: episode.isFinished
+                child: episode.isFinished && !isCurrent
                     ? _statusIcon('played', Icons.check_circle_rounded,
                         cs.onSurfaceVariant)
                     : episode.isDownloaded
