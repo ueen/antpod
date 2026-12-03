@@ -257,6 +257,22 @@ class AppDatabase extends _$AppDatabase {
           .watch()
           .distinct(_samePodcastList);
 
+  /// The podcasts grid: the subscribed podcasts, and the local files last
+  /// while there are any.
+  Stream<List<Podcast>> watchGridPodcasts() =>
+      (select(podcasts)
+            ..where((p) =>
+                p.isSubscribed.equals(true) |
+                (p.id.equals(localFeed) &
+                    existsQuery(select(episodes)
+                      ..where((e) => e.podcastId.equals(localFeed)))))
+            ..orderBy([
+              (p) => OrderingTerm.asc(p.id.equals(localFeed)),
+              (p) => OrderingTerm.asc(p.title),
+            ]))
+          .watch()
+          .distinct(_samePodcastList);
+
   Future<List<Podcast>> getAllPodcasts() =>
       (select(podcasts)..where((p) => p.isSubscribed.equals(true))).get();
 

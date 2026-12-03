@@ -3,10 +3,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import 'app_database.dart';
+import 'cover_image.dart';
 import 'l10n/app_localizations.dart';
 import 'share_utils.dart';
 
-/// Subscribed podcasts as a cover grid; long-press shares one.
+/// Subscribed podcasts as a cover grid, the local files last; long-press
+/// shares one.
 class PodcastGrid extends StatelessWidget {
   final AppDatabase db;
   final ColorScheme cs;
@@ -22,7 +24,7 @@ class PodcastGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Podcast>>(
-      stream: db.watchAllPodcasts(),
+      stream: db.watchGridPodcasts(),
       builder: (context, snap) {
         final pods = snap.data ?? [];
         if (pods.isEmpty) {
@@ -69,8 +71,11 @@ class _PodcastGridTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final local = podcast.id == AppDatabase.localFeed;
     return GestureDetector(
-      onLongPress: () => ShareUtils.sharePodcast(podcast.title, podcast.feedUrl),
+      onLongPress: local
+          ? null
+          : () => ShareUtils.sharePodcast(podcast.title, podcast.feedUrl),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +84,9 @@ class _PodcastGridTile extends StatelessWidget {
             aspectRatio: 1,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: CachedNetworkImage(
+              child: local
+                  ? const LocalCover(iconSize: 40)
+                  : CachedNetworkImage(
                 imageUrl: podcast.imageUrl,
                 fit: BoxFit.cover,
                 placeholder: (_, __) => Container(

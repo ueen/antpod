@@ -396,7 +396,9 @@ class EpisodeTile extends StatelessWidget {
                             url: episode.coverUrl,
                             fallbackUrl: episode.podcastImageUrl,
                             size: 60,
-                            placeholder: _CoverPlaceholder(cs: cs),
+                            placeholder: episode.isLocal
+                                ? const LocalCover(size: 60)
+                                : _CoverPlaceholder(cs: cs),
                           ),
                         ),
                       ),
@@ -707,6 +709,8 @@ class _EpisodeMetadata extends StatelessWidget {
                             : const SizedBox.shrink(key: ValueKey('none')),
               ),
             ),
+            if (episode.isFavorite)
+              _statusIcon('favorite', Icons.favorite_rounded, cs.tertiary),
             if (offFeed) ...[
               _statusIcon('offFeed', Icons.link_off_rounded, cs.onSurfaceVariant),
               Text(
