@@ -1,9 +1,9 @@
 AntPod 1.0 is here! 🐜
-• Favourites: heart the episodes you love, find them under their own filter
-• Swipe up: the player follows your thumb and flies on at your flick's speed
-• Episode art: each episode in its own cover, when the feed has one
+• Favourites: heart episodes, find them under their own filter
+• Swipe up: the player follows your thumb
+• Episode art: each episode in its own cover
 • Make it yours: adaptive, light or dark theme, in five languages
 • Backup & OPML: move phones in one file, or bring your shows along
 • Trends: browse the charts of any country
-• Local files: play audiobooks and audio files from your phone
+• Local files: play audiobooks from your phone
 • Plus a warm new look, smooth animations and many smaller improvements
