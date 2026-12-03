@@ -417,4 +417,19 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get offFeed => 'fuori feed';
+
+  @override
+  String get localFiles => 'File locali';
+
+  @override
+  String get addAudioFile => 'Aggiungi file audio';
+
+  @override
+  String get editTitle => 'Modifica titolo';
+
+  @override
+  String get saveTitle => 'Salva';
+
+  @override
+  String get fileOpenFailed => 'Impossibile aprire il file';
 }

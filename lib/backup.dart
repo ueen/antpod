@@ -48,7 +48,11 @@ class Backup {
     SharedPreferences prefs, {
     required List<String> settingKeys,
   }) async {
-    final episodes = await db.getEpisodesWithState();
+    // Local files stay out: their audio is on this phone only.
+    final episodes = [
+      for (final e in await db.getEpisodesWithState())
+        if (!e.isLocal) e,
+    ];
     final podcasts = {for (final p in await db.getAllPodcasts()) p.id: p};
     // The temp feeds behind played episodes (search, shared links) too.
     for (final id in {for (final e in episodes) e.podcastId}) {
@@ -125,7 +129,8 @@ class Backup {
     final paused = <String>[];
     for (final p in _maps(json['podcasts'])) {
       final feedUrl = _str(p['feedUrl']);
-      if (feedUrl.isEmpty || await db.findSubscribed(feedUrl) != null) continue;
+      if (feedUrl.isEmpty || feedUrl == AppDatabase.localFeed) continue;
+      if (await db.findSubscribed(feedUrl) != null) continue;
       final result = PodcastResult(
         id: feedUrl,
         title: _str(p['title']),
@@ -174,6 +179,7 @@ class Backup {
     final id = _str(e['id']);
     if (id.isEmpty) return false;
     final feedUrl = _str(e['feedUrl']);
+    if (feedUrl == AppDatabase.localFeed) return false;
     final audioUrl = _str(e['audioUrl']);
     final pod = await db.findSubscribed(feedUrl) ?? await db.getPodcast(feedUrl);
     final podcastId = pod?.id ?? feedUrl;

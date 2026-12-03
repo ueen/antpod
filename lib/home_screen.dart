@@ -25,6 +25,7 @@ import 'feed_sync.dart';
 import 'filter_chips.dart';
 import 'home_toolbar.dart';
 import 'l10n/app_localizations.dart';
+import 'local_files.dart';
 import 'mini_player.dart';
 import 'player_provider.dart';
 import 'podcast_feed.dart';
@@ -233,6 +234,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _lastDeepLink = key;
     _lastDeepLinkAt = now;
 
+    if (uri.scheme == 'content' || uri.scheme == 'file') {
+      await _openLocalFile(uri);
+      return;
+    }
+
     // p = podcast feed (proto stripped), e = episode guid hash.
     // f / h are the legacy names from earlier builds.
     final q = uri.queryParameters;
@@ -291,6 +297,46 @@ class _HomeScreenState extends State<HomeScreen> {
     // Not awaited: the sheet stays open until dismissed, and startup work
     // waiting on this handler shouldn't wait on that.
     if (episode != null && mounted) unawaited(_playFromLink(episode));
+  }
+
+  /// An audio file opened with antpod: into the local files, and playing.
+  Future<void> _openLocalFile(Uri uri) async {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final ep = await LocalFiles.open(context.read<AppDatabase>(), uri,
+        feedTitle: l10n.localFiles);
+    if (!mounted) return;
+    if (_linkOpening) setState(() => _linkOpening = false);
+    if (ep == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.fileOpenFailed)));
+      return;
+    }
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    unawaited(_playFromLink(ep));
+  }
+
+  /// "Add audio file": picked files into the local files, shown there, the
+  /// first one playing.
+  Future<void> _addLocalFiles() async {
+    final l10n = AppLocalizations.of(context)!;
+    final added = await LocalFiles.pick(
+        context.read<AppDatabase>(), l10n.localFiles);
+    if (!mounted || added == null) return;
+    if (added.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.fileOpenFailed)));
+      return;
+    }
+    if (_mode != _FeedMode.previewPodcast ||
+        _previewResult?.feedUrl != AppDatabase.localFeed) {
+      if (_searchQuery.isNotEmpty) _searchCtrl.clear();
+      _openPreview(PodcastResult.feed(AppDatabase.localFeed,
+          title: l10n.localFiles));
+    }
+    unawaited(_playFromLink(added.first));
   }
 
   // Start the shared episode and show the player. play() sets the current
@@ -473,6 +519,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Loads the preview's feed and fills in its header; also the preview's
   /// pull-to-refresh.
   Future<FeedData?> _loadPreview(PodcastResult result) async {
+    if (result.feedUrl == AppDatabase.localFeed) {
+      final title = AppLocalizations.of(context)!.localFiles;
+      setState(() {
+        _previewResult = PodcastResult.feed(result.feedUrl, title: title);
+        _previewLoading = false;
+      });
+      return null;
+    }
     final loaded = await FeedSync.loadPreview(context.read<AppDatabase>(), result);
     if (!mounted) return loaded?.data;
     if (loaded != null) await _reloadMigratedCurrent(loaded.migrated);
@@ -1204,6 +1258,9 @@ class _HomeScreenState extends State<HomeScreen> {
           onShowAll: _showAllEpisodes,
           onRefresh: () => _loadPreview(_previewResult!),
           onSubscribe: () async {
+            if (_previewResult!.feedUrl == AppDatabase.localFeed) {
+              return _addLocalFiles();
+            }
             final db = context.read<AppDatabase>();
             final result = _previewResult!;
             await _reloadMigratedCurrent(await FeedSync.subscribe(db, result));
@@ -1268,6 +1325,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // The settings listener loads the trends.
           onAppleApiOn: () => _settings.appleApi = true,
           onLoadMore: _loadMorePISearch,
+          onAddFile: _addLocalFiles,
         );
 
       case _FeedMode.feed:

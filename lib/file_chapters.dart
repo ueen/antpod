@@ -11,6 +11,9 @@
 // matters). A stream is read only as far as needed: the tag at the start of
 // an MP3, Ogg or FLAC file; for an M4A its index (moov, often at the end,
 // reached with a Range request) and the chapter samples that points to.
+//
+// For a local file (local_files.dart) it also reads the tags that name it:
+// title, artist, album and cover, from the same places ([readFileTags]).
 
 import 'dart:async';
 import 'dart:convert';
@@ -625,18 +628,23 @@ Uint8List? _cover(Uint8List d, _Box udta) {
 
 // ── Ogg (Opus, Vorbis), FLAC: Vorbis comments ───────────────────────────────
 
+Future<List<FileChapter>> _ogg(_Source src) async {
+  final packet = await _oggComments(src);
+  return packet == null ? const [] : _finish(_commentChapters(packet));
+}
+
 /// The Ogg stream's second packet holds its comments: reassembled from the
 /// pages of the first logical stream.
-Future<List<FileChapter>> _ogg(_Source src) async {
+Future<Uint8List?> _oggComments(_Source src) async {
   final packet = BytesBuilder(copy: false);
   var pos = 0, serial = -1, packets = 0;
   for (var page = 0; page < 1024; page++) {
     final h = await src.read(pos, 27);
-    if (h.length < 27 || !_is(h, 0, 'OggS')) return const [];
+    if (h.length < 27 || !_is(h, 0, 'OggS')) return null;
     final segments = await src.read(pos + 27, h[26]);
     final size = segments.fold(0, (a, b) => a + b);
     final body = await src.read(pos + 27 + h[26], size);
-    if (segments.length < h[26] || body.length < size) return const [];
+    if (segments.length < h[26] || body.length < size) return null;
     pos += 27 + h[26] + size;
     final s = _u32le(h, 14);
     if (serial == -1) serial = s;
@@ -645,53 +653,63 @@ Future<List<FileChapter>> _ogg(_Source src) async {
     for (final len in segments) {
       packet.add(Uint8List.sublistView(body, at, at + len));
       at += len;
-      if (packet.length > _maxTagBytes) return const [];
-      if (len < 255 && ++packets == 2) {
-        return _finish(_commentChapters(packet.takeBytes()));
-      }
+      if (packet.length > _maxTagBytes) return null;
+      if (len < 255 && ++packets == 2) return packet.takeBytes();
       if (len < 255) packet.clear();
     }
   }
-  return const [];
+  return null;
 }
 
-/// Opus's or Vorbis's comment header, or FLAC-in-Ogg's comment block.
+/// Where the comments start in Opus's or Vorbis's comment header, or in
+/// FLAC-in-Ogg's comment block; null for anything else.
+int? _commentStart(Uint8List d) {
+  if (_is(d, 0, 'OpusTags')) return 8;
+  if (d.length > 7 && d[0] == 3 && _is(d, 1, 'vorbis')) return 7;
+  if (d.length > 4 && (d[0] & 0x7F) == 4) return 4;
+  return null;
+}
+
 List<FileChapter> _commentChapters(Uint8List d) {
-  if (_is(d, 0, 'OpusTags')) return _vorbisChapters(d, 8);
-  if (d.length > 7 && d[0] == 3 && _is(d, 1, 'vorbis')) return _vorbisChapters(d, 7);
-  if (d.length > 4 && (d[0] & 0x7F) == 4) return _vorbisChapters(d, 4);
-  return const [];
+  final p = _commentStart(d);
+  return p == null ? const [] : _vorbisChapters(_vorbisEntries(d, p));
 }
 
-/// FLAC's metadata blocks follow "fLaC"; the comments are block type 4.
 Future<List<FileChapter>> _flac(_Source src) async {
+  final comments = (await _flacBlocks(src))[4];
+  return comments == null
+      ? const []
+      : _finish(_vorbisChapters(_vorbisEntries(comments, 0)));
+}
+
+/// FLAC's metadata blocks follow "fLaC": the comments (type 4) and the
+/// first picture (type 6), by type.
+Future<Map<int, Uint8List>> _flacBlocks(_Source src) async {
+  final out = <int, Uint8List>{};
   var pos = 4;
   for (var i = 0; i < 128; i++) {
     final h = await src.read(pos, 4);
-    if (h.length < 4) return const [];
-    final size = h[1] << 16 | h[2] << 8 | h[3];
-    if ((h[0] & 0x7F) == 4) {
-      if (size > _maxTagBytes) return const [];
+    if (h.length < 4) break;
+    final type = h[0] & 0x7F, size = h[1] << 16 | h[2] << 8 | h[3];
+    if ((type == 4 || type == 6) && !out.containsKey(type) && size <= _maxTagBytes) {
       final block = await src.read(pos + 4, size);
-      return block.length < size ? const [] : _finish(_vorbisChapters(block, 0));
+      if (block.length == size) out[type] = block;
     }
-    if ((h[0] & 0x80) != 0) return const []; // that was the last block
+    if ((h[0] & 0x80) != 0) break; // that was the last block
     pos += 4 + size;
   }
-  return const [];
+  return out;
 }
 
-final _chapterKey = RegExp(r'^CHAPTER(\d+)(NAME)?$');
-
-/// Vendor string, then KEY=value entries, all little-endian length-prefixed:
-/// CHAPTER001=00:00:00.000, CHAPTER001NAME=Title.
-List<FileChapter> _vorbisChapters(Uint8List d, int p) {
+/// Vendor string, then KEY=value entries, all little-endian length-prefixed;
+/// keys in upper case.
+List<(String, String)> _vorbisEntries(Uint8List d, int p) {
   if (p + 4 > d.length) return const [];
   p += 4 + _u32le(d, p);
   if (p + 4 > d.length) return const [];
   final count = _u32le(d, p);
   p += 4;
-  final starts = <int, int>{}, names = <int, String>{};
+  final out = <(String, String)>[];
   for (var i = 0; i < count && p + 4 <= d.length; i++) {
     final len = _u32le(d, p);
     p += 4;
@@ -699,10 +717,21 @@ List<FileChapter> _vorbisChapters(Uint8List d, int p) {
     final entry = utf8.decode(Uint8List.sublistView(d, p, p + len), allowMalformed: true);
     p += len;
     final eq = entry.indexOf('=');
-    final m = eq < 0 ? null : _chapterKey.firstMatch(entry.substring(0, eq).toUpperCase());
+    if (eq > 0) out.add((entry.substring(0, eq).toUpperCase(), entry.substring(eq + 1)));
+  }
+  return out;
+}
+
+final _chapterKey = RegExp(r'^CHAPTER(\d+)(NAME)?$');
+
+/// CHAPTER001=00:00:00.000, CHAPTER001NAME=Title.
+List<FileChapter> _vorbisChapters(List<(String, String)> entries) {
+  final starts = <int, int>{}, names = <int, String>{};
+  for (final (key, raw) in entries) {
+    final m = _chapterKey.firstMatch(key);
     if (m == null) continue;
     final n = int.parse(m.group(1)!);
-    final value = entry.substring(eq + 1).trim();
+    final value = raw.trim();
     if (m.group(2) != null) {
       names[n] = value;
     } else if (parseClockTime(value) case final s?) {
@@ -729,6 +758,149 @@ double? parseClockTime(String s) {
     seconds = seconds * 60 + v;
   }
   return seconds;
+}
+
+// ── Tags: title, artist, album, cover ───────────────────────────────────────
+
+/// What a local audio file says about itself; empty strings for what it
+/// doesn't.
+typedef FileTags = ({String title, String artist, String album, Uint8List? cover});
+
+/// The tags of the file at [path], read on a background isolate; null when
+/// it has none this reads, or couldn't be read.
+Future<FileTags?> readFileTags(String path) async {
+  try {
+    return await Isolate.run(
+        () => _readTags(path).timeout(const Duration(seconds: 30)));
+  } catch (e) {
+    debugPrint('[tags] reading the file failed: $e');
+    return null;
+  }
+}
+
+Future<FileTags?> _readTags(String path) async {
+  final src = await _FileSource.open(path);
+  try {
+    final head = await src.read(0, 12);
+    if (head.length < 12) return null;
+    if (_is(head, 0, 'ID3')) return await _id3Tags(src, head);
+    if (_is(head, 4, 'ftyp')) {
+      final moov = await _moov(src);
+      return moov == null ? null : _mp4Tags(moov);
+    }
+    if (_is(head, 0, 'OggS')) {
+      final packet = await _oggComments(src);
+      final p = packet == null ? null : _commentStart(packet);
+      return p == null ? null : _vorbisTags(_vorbisEntries(packet!, p), null);
+    }
+    if (_is(head, 0, 'fLaC')) {
+      final blocks = await _flacBlocks(src);
+      final comments = blocks[4];
+      return _vorbisTags(
+          comments == null ? const [] : _vorbisEntries(comments, 0),
+          blocks[6] == null ? null : _flacPicture(blocks[6]!));
+    }
+    return null;
+  } finally {
+    await src.close();
+  }
+}
+
+Future<FileTags?> _id3Tags(_Source src, Uint8List header) async {
+  final version = header[3];
+  final size = _synchsafe(header, 6);
+  if (version < 3 || version > 4 || size == 0 || size > _maxTagBytes) return null;
+  final d = await src.read(10, size);
+  final v4 = version == 4;
+  int frameSize(int at) => v4 ? _synchsafe(d, at) : _u32(d, at);
+  var pos = 0;
+  if ((header[5] & 0x40) != 0 && d.length >= 4) {
+    pos = v4 ? _synchsafe(d, 0) : _u32(d, 0) + 4;
+  }
+  var title = '', artist = '', album = '', albumArtist = '';
+  Uint8List? cover;
+  while (pos + 10 <= d.length && d[pos] != 0) {
+    final id = String.fromCharCodes(d, pos, pos + 4);
+    final start = pos + 10, end = start + frameSize(pos + 4);
+    if (end <= start || end > d.length) break;
+    switch (id) {
+      case 'TIT2': title = _text(d, start, end);
+      case 'TPE1': artist = _text(d, start, end);
+      case 'TPE2': albumArtist = _text(d, start, end);
+      case 'TALB': album = _text(d, start, end);
+      case 'APIC': cover ??= _apicImage(d, start, end);
+    }
+    pos = end;
+  }
+  return (
+    title: title,
+    artist: artist.isNotEmpty ? artist : albumArtist,
+    album: album,
+    cover: cover,
+  );
+}
+
+/// iTunes metadata: moov/udta/meta/ilst with ©nam, ©ART, ©alb, covr.
+FileTags? _mp4Tags(Uint8List moov) {
+  for (final udta in _boxes(moov, 0, moov.length)) {
+    if (udta.type != 'udta') continue;
+    final meta = _child(moov, udta, 'meta');
+    if (meta == null) return null;
+    final ilst = _child(moov, meta, 'ilst', skip: 4) ?? _child(moov, meta, 'ilst');
+    if (ilst == null) return null;
+    String text(String type) {
+      final item = _child(moov, ilst, type);
+      final data = item == null ? null : _child(moov, item, 'data');
+      if (data == null || data.end - data.start <= 8) return '';
+      return utf8
+          .decode(Uint8List.sublistView(moov, data.start + 8, data.end),
+              allowMalformed: true)
+          .trim();
+    }
+    final artist = text('©ART');
+    return (
+      title: text('©nam'),
+      artist: artist.isNotEmpty ? artist : text('aART'),
+      album: text('©alb'),
+      cover: _cover(moov, udta),
+    );
+  }
+  return null;
+}
+
+/// TITLE, ARTIST, ALBUM; the cover from [picture] (FLAC's own block) or a
+/// METADATA_BLOCK_PICTURE comment.
+FileTags _vorbisTags(List<(String, String)> entries, Uint8List? picture) {
+  String value(String key) =>
+      entries.where((e) => e.$1 == key).firstOrNull?.$2.trim() ?? '';
+  if (picture == null) {
+    final b64 = value('METADATA_BLOCK_PICTURE');
+    if (b64.isNotEmpty) {
+      try {
+        picture = _flacPicture(base64.decode(base64.normalize(b64)));
+      } catch (_) {}
+    }
+  }
+  return (
+    title: value('TITLE'),
+    artist: value('ARTIST').isNotEmpty ? value('ARTIST') : value('ALBUMARTIST'),
+    album: value('ALBUM'),
+    cover: picture,
+  );
+}
+
+/// A FLAC picture block: type, MIME type, description, four sizes, data.
+Uint8List? _flacPicture(Uint8List b) {
+  var p = 4;
+  if (p + 4 > b.length) return null;
+  p += 4 + _u32(b, p); // MIME type
+  if (p + 4 > b.length) return null;
+  p += 4 + _u32(b, p); // description
+  p += 16; // width, height, depth, colors
+  if (p + 4 > b.length) return null;
+  final len = _u32(b, p);
+  p += 4;
+  return len > 0 && len <= b.length - p ? Uint8List.sublistView(b, p, p + len) : null;
 }
 
 // ── Bytes ───────────────────────────────────────────────────────────────────

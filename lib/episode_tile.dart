@@ -272,10 +272,12 @@ class EpisodeTile extends StatelessWidget {
           Navigator.pop(context);
           db.setFavorite(episode.id, !episode.isFavorite);
         },
-        onShare: () {
-          Navigator.pop(context);
-          ShareUtils.shareEpisode(episode);
-        },
+        onShare: episode.isLocal
+            ? null
+            : () {
+                Navigator.pop(context);
+                ShareUtils.shareEpisode(episode);
+              },
         onExportFile: episode.isDownloaded && episode.localPath != null
             ? () {
                 Navigator.pop(context);
@@ -1117,14 +1119,14 @@ class _EpisodeContextMenu extends StatelessWidget {
   final VoidCallback? onDownload;
   final VoidCallback? onCancelWifiQueue;
   final VoidCallback onToggleFavorite;
-  final VoidCallback onShare;
+  final VoidCallback? onShare;
   final VoidCallback? onExportFile;
   final VoidCallback? onDeleteDownload;
   final VoidCallback? onRemoveEpisode;
 
   const _EpisodeContextMenu({
     required this.episode, required this.cs, required this.l10n,
-    required this.onToggleFavorite, required this.onShare,
+    required this.onToggleFavorite, this.onShare,
     this.onMarkPlayed, this.onMarkUnplayed, this.onDownload,
     this.onCancelWifiQueue,
     this.onExportFile, this.onDeleteDownload, this.onRemoveEpisode,
@@ -1172,7 +1174,8 @@ class _EpisodeContextMenu extends StatelessWidget {
               label: episode.isFavorite ? l10n.removeFavorite : l10n.addFavorite,
               iconColor: episode.isFavorite ? cs.tertiary : null,
               cs: cs, onTap: onToggleFavorite),
-          _MenuItem(icon: Icons.share_rounded, label: l10n.shareEpisode, cs: cs, onTap: onShare),
+          if (onShare != null)
+            _MenuItem(icon: Icons.share_rounded, label: l10n.shareEpisode, cs: cs, onTap: onShare!),
           if (onExportFile != null)
             _MenuItem(icon: Icons.save_alt_outlined, label: l10n.exportFile, cs: cs, onTap: onExportFile!),
           if (onDeleteDownload != null)

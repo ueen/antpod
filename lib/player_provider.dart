@@ -315,7 +315,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _settling = false;
     _position = _player.position;
     final d = _player.duration;
-    if (d != null && d > Duration.zero) _duration = d;
+    if (d != null && d > Duration.zero) {
+      _duration = d;
+      final ep = _currentEpisode;
+      if (ep != null && ep.durationSeconds == 0) {
+        _db.setDurationIfUnknown(ep.id, d.inSeconds);
+      }
+    }
     notifyListeners();
   }
 
@@ -529,6 +535,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final newLocal = updated.localPath;
     final chaptersMoved = updated.chaptersUrl != _currentEpisode!.chaptersUrl ||
         prevLocal != newLocal;
+    if (updated.title != _currentEpisode!.title) {
+      audioHandler.retitle(updated.title);
+    }
     _currentEpisode = updated;
     // A feed refresh can bring a chapters link, and a download a file whose
     // tag (another ad variation) has its own times.

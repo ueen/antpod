@@ -48,6 +48,12 @@ class AntPodAudioHandler extends BaseAudioHandler
 
   // ── Public API ────────────────────────────────────────────────────────────
 
+  /// The playing item's new title (a local file renamed in the player).
+  void retitle(String title) {
+    final item = mediaItem.value;
+    if (item != null) mediaItem.add(item.copyWith(title: title));
+  }
+
   /// Loads an episode and seeks to position but does NOT start playback.
   Future<void> loadEpisode({
     required String id, required String title, required String podcast,
@@ -72,7 +78,9 @@ class AntPodAudioHandler extends BaseAudioHandler
     bool andPlay = false,
   }) async {
     mediaItem.add(MediaItem(
-      id: id, title: title, artist: podcast, artUri: Uri.tryParse(artUri),
+      id: id, title: title, artist: podcast, artUri: artUri.startsWith('/')
+          ? Uri.file(artUri)
+          : Uri.tryParse(artUri),
     ));
     await _load(localPath: localPath, audioUrl: audioUrl,
         position: startPosition, andPlay: andPlay);

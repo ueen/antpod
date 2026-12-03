@@ -43,6 +43,8 @@ class DiscoverList extends StatefulWidget {
   final bool appleApi;
   final VoidCallback onAppleApiOn;
   final Future<void> Function() onLoadMore;
+  /// "Add audio file": pick files from the phone into the local feed.
+  final VoidCallback onAddFile;
 
   const DiscoverList({
     super.key,
@@ -57,6 +59,7 @@ class DiscoverList extends StatefulWidget {
     required this.trendsCountry, required this.onTrendsCountry,
     required this.appleApi, required this.onAppleApiOn,
     required this.onLoadMore,
+    required this.onAddFile,
   });
 
   @override
@@ -229,23 +232,9 @@ class _DiscoverListState extends State<DiscoverList> {
     // ── Trending list ────────────────────────────────────────────────────────
     return Column(
       children: [
-        InkWell(
-          onTap: () => _showRssDialog(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Icon(Icons.rss_feed_rounded, color: cs.primary, size: 22),
-                const SizedBox(width: 12),
-                Text(l10n.addByRssUrl,
-                    style: TextStyle(fontWeight: FontWeight.w600,
-                        fontSize: 14, color: cs.onSurface)),
-                const Spacer(),
-                Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant, size: 20),
-              ],
-            ),
-          ),
-        ),
+        _addRow(Icons.rss_feed_rounded, l10n.addByRssUrl,
+            () => _showRssDialog(context)),
+        _addRow(Icons.audio_file_rounded, l10n.addAudioFile, widget.onAddFile),
         Divider(height: 1, color: cs.outlineVariant),
         Expanded(
           child: AnimatedSwitcher(
@@ -254,6 +243,27 @@ class _DiscoverListState extends State<DiscoverList> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _addRow(IconData icon, String label, VoidCallback onTap) {
+    final cs = widget.cs;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, color: cs.primary, size: 22),
+            const SizedBox(width: 12),
+            Text(label,
+                style: TextStyle(fontWeight: FontWeight.w600,
+                    fontSize: 14, color: cs.onSurface)),
+            const Spacer(),
+            Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant, size: 20),
+          ],
+        ),
+      ),
     );
   }
 

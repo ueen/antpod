@@ -2,6 +2,8 @@ package de.ueen.antpod
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +18,9 @@ import java.io.File
  *   openDownloads()             opens the downloaded episodes in the Files
  *                               app ([EpisodesProvider]); false when no app
  *                               could.
+ *   copyUri(uri)                copies an opened file (a content:// uri
+ *                               from "open with") into the cache under its
+ *                               own name; its path.
  */
 class MainActivity : AudioServiceActivity() {
     companion object {
@@ -37,6 +42,7 @@ class MainActivity : AudioServiceActivity() {
                         result,
                     )
                     "openDownloads" -> result.success(openDownloads())
+                    "copyUri" -> copyUri(Uri.parse(call.argument<String>("uri")!!), result)
                     else -> result.notImplemented()
                 }
             }
@@ -81,6 +87,29 @@ class MainActivity : AudioServiceActivity() {
                 if (error == null) result.success(true)
                 else result.error("write_failed", error.message, null)
             }
+        }.start()
+    }
+
+    /** [uri] into a folder of its own in the cache, off the main thread. */
+    private fun copyUri(uri: Uri, result: MethodChannel.Result) {
+        Thread {
+            val path = try {
+                var name = contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+                )?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: uri.lastPathSegment ?: "audio"
+                name = name.substringAfterLast('/').ifBlank { "audio" }
+                val dir = File(cacheDir, "open/${System.nanoTime()}").apply { mkdirs() }
+                val dest = File(dir, name)
+                contentResolver.openInputStream(uri)!!.use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                }
+                dest.path
+            } catch (e: Exception) {
+                null
+            }
+            runOnUiThread { result.success(path) }
         }.start()
     }
 

@@ -1,6 +1,7 @@
 // lib/podcast_header.dart
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'app_database.dart';
 import 'html_utils.dart';
 import 'l10n/app_localizations.dart';
 import 'share_utils.dart';
@@ -90,6 +91,8 @@ class _PodcastHeaderState extends State<PodcastHeader> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
+    // The local files: nothing to share, and + adds more files.
+    final local = widget.feedUrl == AppDatabase.localFeed;
     final hasSubscribeButton =
         widget.onSubscribe != null || widget.onUnsubscribe != null;
 
@@ -206,6 +209,7 @@ class _PodcastHeaderState extends State<PodcastHeader> {
                   // is its tap target and shows a disc, tinted in the icon's
                   // color, on press/focus. Spacing keeps the icons where the
                   // bare icons used to sit.
+                  if (!local)
                   Padding(
                     padding: EdgeInsets.only(right: hasSubscribeButton ? 0 : 4),
                     child: IconButton(
@@ -227,12 +231,14 @@ class _PodcastHeaderState extends State<PodcastHeader> {
                         child: widget.onSubscribe != null
                             ? IconButton(
                                 key: ValueKey(_subscribePressed ? 'check' : 'add'),
-                                onPressed: _subscribePressed ? null : () async {
+                                onPressed: local
+                                    ? widget.onSubscribe
+                                    : _subscribePressed ? null : () async {
                                   setState(() => _subscribePressed = true);
                                   await Future.delayed(const Duration(milliseconds: 380));
                                   widget.onSubscribe?.call();
                                 },
-                                tooltip: l10n.subscribe,
+                                tooltip: local ? l10n.addAudioFile : l10n.subscribe,
                                 color: cs.primary,
                                 padding: const EdgeInsets.all(6), // 44×44
                                 style: _compactTapTarget,
