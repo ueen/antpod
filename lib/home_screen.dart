@@ -940,9 +940,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── Discover data ─────────────────────────────────────────────────────────
 
-  static const _kTrendingCacheKey = 'trending_cache_v1';
-  static const _kTrendingCacheTsKey = 'trending_cache_ts_v1';
-  static const _kTrendingCacheCountryKey = 'trending_cache_country_v1';
+  static const _kTrendingCacheKey = 'trending_cache_v2';
+  static const _kTrendingCacheTsKey = 'trending_cache_ts_v2';
+  static const _kTrendingCacheCountryKey = 'trending_cache_country_v2';
 
   Future<void> _loadDiscover({bool forceRefresh = false}) async {
     // The trends are Apple's: off, the page says so instead.
@@ -984,28 +984,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (!mounted) return;
-    final language = Localizations.localeOf(context).languageCode;
-    final lang = language == 'en' ? 'en' : '$language,en';
     setState(() { _loadingTrending = true; _trendingFailed = false; });
 
+    // Apple's chart for the country, nothing else.
     List<PodcastResult> charts;
     try {
-      charts = await PodcastService.appleCharts(country, limit: 10);
+      charts = await PodcastService.appleCharts(country);
     } catch (_) {
-      charts = [];
-    }
-    // Another country was picked meanwhile: its load takes over.
-    if (!mounted || _trendsCountry != country) return;
-
-    if (charts.isEmpty) {
-      try {
-        charts = await PodcastService.trending(max: 10, lang: lang);
-      } catch (_) {
-        if (mounted && _trendsCountry == country) {
-          setState(() { _trendingFailed = true; _loadingTrending = false; });
-        }
-        return;
+      // Another country was picked meanwhile: its load takes over.
+      if (mounted && _trendsCountry == country) {
+        setState(() { _trendingFailed = true; _loadingTrending = false; });
       }
+      return;
     }
     if (!mounted || _trendsCountry != country) return;
 

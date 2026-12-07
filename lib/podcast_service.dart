@@ -11,6 +11,7 @@
 //   RSS (podcast_search)               → feeds themselves, parsed off-isolate
 //                                        (plus their Podlove chapters)
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -166,8 +167,9 @@ class PodcastService {
 
   /// GET with a timeout: a stalled connection (captive portal, dead mobile
   /// link) would otherwise hold a spinner until the OS gives up, minutes on.
-  static Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
-      http.get(uri, headers: headers).timeout(_apiTimeout);
+  static Future<http.Response> _get(Uri uri,
+          {Map<String, String>? headers, Duration timeout = _apiTimeout}) =>
+      http.get(uri, headers: headers).timeout(timeout);
 
   /// The body as a JSON object. JSON is UTF-8 whatever the content type says.
   static Map<String, dynamic> _json(http.Response res) =>
@@ -326,68 +328,52 @@ class PodcastService {
     );
   }
 
-  // Apple Charts top podcasts for a country, resolved to feedUrl via iTunes lookup.
-  static Future<List<PodcastResult>> appleCharts(String country, {int limit = 20}) async {
-    try {
-      // Use the canonical URL directly (the marketing tools URL issues a 301 redirect)
-      final chartsUri = Uri.parse(
-        'https://rss.marketingtools.apple.com/api/v2/${country.toLowerCase()}/podcasts/top/$limit/podcasts.json',
-      );
-      final chartsRes = await _get(chartsUri);
-      if (chartsRes.statusCode != 200) return [];
-      final feed = _json(chartsRes)['feed'] as Map<String, dynamic>?;
-      final results = feed?['results'] as List? ?? [];
-      if (results.isEmpty) return [];
-      final ids = results.map((r) => r['id'].toString()).join(',');
-      final lookupUri = Uri.parse('https://itunes.apple.com/lookup')
-          .replace(queryParameters: {'id': ids, 'entity': 'podcast'});
-      final lookupRes = await _get(lookupUri);
-      if (lookupRes.statusCode != 200) return [];
-      final lookupResults = _json(lookupRes)['results'] as List? ?? [];
-      // Preserve chart order: build a map from id → lookup result, then re-order.
-      final byId = <String, Map<String, dynamic>>{};
-      for (final r in lookupResults) {
-        final id = r['collectionId']?.toString() ?? '';
-        if (id.isNotEmpty) byId[id] = r as Map<String, dynamic>;
+  /// Apple's top [limit] podcasts in [country] (ISO code), in chart order,
+  /// resolved to their feeds via the iTunes lookup. Throws when Apple can't
+  /// be reached; empty when the country has no chart.
+  static Future<List<PodcastResult>> appleCharts(String country, {int limit = 10}) async {
+    final chartsUri = Uri.parse(
+      'https://rss.marketingtools.apple.com/api/v2/${country.toLowerCase()}/podcasts/top/$limit/podcasts.json',
+    );
+    // Mostly answered in a second or two, but now and then it hangs for half
+    // a minute into a 504: short tries instead of one long wait.
+    http.Response? chartsRes;
+    for (var attempt = 1;; attempt++) {
+      try {
+        chartsRes = await _get(chartsUri, timeout: const Duration(seconds: 6));
+        if (chartsRes.statusCode < 500) break;
+      } on TimeoutException {
+        chartsRes = null;
       }
-      return results
-          .map((r) => byId[r['id'].toString()])
-          .whereType<Map<String, dynamic>>()
-          .map(PodcastResult.fromAppleJson)
-          .where((p) => p.feedUrl.isNotEmpty)
-          .toList();
-    } catch (e) {
-      debugPrint('[podcast] Apple charts error: $e');
-      return [];
+      if (attempt == 3) break;
     }
-  }
-
-  // ── Trending ───────────────────────────────────────────────────────────────
-  // PodcastIndex /podcasts/trending — 30-day window for consistent popularity
-  // (not viral spikes). Regionalized via `lang`: passing "de,en" returns
-  // primarily German podcasts with English ones filling the remainder.
-
-  static Future<List<PodcastResult>> trending({
-    int max = 10,
-    String lang = 'en',
-  }) async {
-    final since = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 2592000;
-    final params = <String, String>{
-      'max': '$max',
-      'lang': lang,
-      'since': '$since', // 30-day window
-    };
-
-    final uri =
-        Uri.parse('$_baseUrl/podcasts/trending').replace(queryParameters: params);
-    final res = await _get(uri, headers: _authHeaders());
-    if (res.statusCode != 200) {
-      throw Exception('API ${res.statusCode}: ${res.reasonPhrase}');
+    if (chartsRes == null) throw TimeoutException('Apple charts');
+    if (chartsRes.statusCode == 404) return [];
+    if (chartsRes.statusCode != 200) {
+      throw Exception('Apple charts ${chartsRes.statusCode}');
     }
-    final feeds = _json(res)['feeds'] as List? ?? [];
-    return feeds
-        .take(max)
-        .map((f) => PodcastResult.fromJson(f as Map<String, dynamic>))
+    final feed = _json(chartsRes)['feed'] as Map<String, dynamic>?;
+    final results = feed?['results'] as List? ?? [];
+    if (results.isEmpty) return [];
+    final ids = results.map((r) => r['id'].toString()).join(',');
+    final lookupUri = Uri.parse('https://itunes.apple.com/lookup')
+        .replace(queryParameters: {'id': ids, 'entity': 'podcast', 'country': country});
+    final lookupRes = await _get(lookupUri);
+    if (lookupRes.statusCode != 200) {
+      throw Exception('iTunes lookup ${lookupRes.statusCode}');
+    }
+    final lookupResults = _json(lookupRes)['results'] as List? ?? [];
+    // Chart order: the lookup answers in its own.
+    final byId = <String, Map<String, dynamic>>{};
+    for (final r in lookupResults) {
+      final id = r['collectionId']?.toString() ?? '';
+      if (id.isNotEmpty) byId[id] = r as Map<String, dynamic>;
+    }
+    return results
+        .map((r) => byId[r['id'].toString()])
+        .whereType<Map<String, dynamic>>()
+        .map(PodcastResult.fromAppleJson)
+        .where((p) => p.feedUrl.isNotEmpty)
         .toList();
   }
 
