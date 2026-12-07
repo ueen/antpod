@@ -141,7 +141,7 @@ class _DiscoverListState extends State<DiscoverList> {
           return Padding(
             padding: const EdgeInsets.all(16),
             child: Center(
-                child: AntSpinner(color: widget.cs.primary, size: 36)),
+                child: AntSpinner(color: widget.cs.primary)),
           );
         }
         final r = results[i];
@@ -208,7 +208,7 @@ class _DiscoverListState extends State<DiscoverList> {
         child: widget.searchingPI
             ? Center(
                 key: const ValueKey('searching'),
-                child: AntSpinner(color: cs.primary, size: 36))
+                child: AntSpinner(color: cs.primary))
             : widget.unifiedSearchResults.isEmpty
                 ? Center(
                     child: widget.isOffline
@@ -320,7 +320,7 @@ class _DiscoverListState extends State<DiscoverList> {
             if (widget.loadingTrending)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: AntSpinner(color: cs.primary, size: 36)),
+                child: Center(child: AntSpinner(color: cs.primary)),
               )
             else if (widget.trendingFailed)
               SliverToBoxAdapter(
