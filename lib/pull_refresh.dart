@@ -87,10 +87,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
                 ? null
                 : Center(
                     child: widget.holdWhileRefreshing
-                        // Grows with the pull to full size once open.
-                        ? AntSpinner(
-                            color: cs.primary,
-                            size: (height - 16).clamp(20.0, 36.0))
+                        ? AntSpinner(color: cs.primary)
                         : _arrow(cs, drag)),
           );
         },
@@ -228,7 +225,7 @@ class _RenderStableTopSliver extends RenderSliverToBoxAdapter {
 class AntSpinner extends StatefulWidget {
   final Color color;
   final double size;
-  const AntSpinner({super.key, required this.color, this.size = 36});
+  const AntSpinner({super.key, required this.color, this.size = 22});
 
   @override
   State<AntSpinner> createState() => _AntSpinnerState();
