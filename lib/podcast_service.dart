@@ -3,7 +3,6 @@
 // Podcast directories and feeds.
 //
 //   PodcastIndex /search/byterm        → podcast search
-//   PodcastIndex /podcasts/trending    → trending fallback (30-day window)
 //   PodcastIndex /…/byfeedurl          → episode search hits as their feed has them
 //   Apple charts + lookup              → trending by country
 //   Apple search (podcastEpisode)      → episode search: the hits only, not
@@ -171,6 +170,51 @@ class PodcastService {
           {Map<String, String>? headers, Duration timeout = _apiTimeout}) =>
       http.get(uri, headers: headers).timeout(timeout);
 
+  /// For a server that stalls some requests at random: [fetch] again every
+  /// [stagger] the answer is still out, or at once after an error, up to
+  /// [tries] in all, keeping the earlier ones open. The first answer under
+  /// 500 wins; with none, the last 5xx, or null when nothing answered.
+  @visibleForTesting
+  static Future<http.Response?> hedgedGet(
+    Future<http.Response> Function() fetch, {
+    int tries = 3,
+    Duration stagger = const Duration(seconds: 3),
+  }) {
+    final done = Completer<http.Response?>();
+    var started = 0, finished = 0;
+    http.Response? lastBad;
+    Timer? next;
+    void start() {
+      if (done.isCompleted || started == tries) return;
+      started++;
+      next?.cancel();
+      if (started < tries) next = Timer(stagger, start);
+      void failed() {
+        finished++;
+        if (done.isCompleted) return;
+        if (started < tries) {
+          start();
+        } else if (finished == started) {
+          done.complete(lastBad);
+        }
+      }
+
+      fetch().then((res) {
+        if (done.isCompleted) return;
+        if (res.statusCode < 500) {
+          next?.cancel();
+          done.complete(res);
+        } else {
+          lastBad = res;
+          failed();
+        }
+      }, onError: (_) => failed());
+    }
+
+    start();
+    return done.future;
+  }
+
   /// The body as a JSON object. JSON is UTF-8 whatever the content type says.
   static Map<String, dynamic> _json(http.Response res) =>
       jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true))
@@ -335,18 +379,12 @@ class PodcastService {
     final chartsUri = Uri.parse(
       'https://rss.marketingtools.apple.com/api/v2/${country.toLowerCase()}/podcasts/top/$limit/podcasts.json',
     );
-    // Mostly answered in a second or two, but now and then it hangs for half
-    // a minute into a 504: short tries instead of one long wait.
-    http.Response? chartsRes;
-    for (var attempt = 1;; attempt++) {
-      try {
-        chartsRes = await _get(chartsUri, timeout: const Duration(seconds: 6));
-        if (chartsRes.statusCode < 500) break;
-      } on TimeoutException {
-        chartsRes = null;
-      }
-      if (attempt == 3) break;
-    }
+    // Mostly answered within a second or so, but now and then (a third of
+    // requests, some hours) parked for half a minute, into a 504, while
+    // Apple's server takes 0.1 s on it: random per request, so overlapping
+    // requests instead of one long wait.
+    final chartsRes = await hedgedGet(
+        () => _get(chartsUri, timeout: const Duration(seconds: 12)));
     if (chartsRes == null) throw TimeoutException('Apple charts');
     if (chartsRes.statusCode == 404) return [];
     if (chartsRes.statusCode != 200) {
