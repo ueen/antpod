@@ -377,7 +377,7 @@ class _EpisodeFeedState extends State<EpisodeFeed> {
         child: _initialLoad
             ? Center(
                 key: const ValueKey('loading'),
-                child: AntSpinner(color: widget.cs.primary, size: 36))
+                child: AntSpinner(color: widget.cs.primary))
             : KeyedSubtree(key: const ValueKey('feed'), child: _feed(context)),
       );
 
@@ -438,7 +438,7 @@ class _EpisodeFeedState extends State<EpisodeFeed> {
                   child: widget.isLoading
                       ? AntSpinner(
                           key: const ValueKey('loading'),
-                          color: widget.cs.primary, size: 36)
+                          color: widget.cs.primary)
                       : Column(
                     key: const ValueKey('empty'),
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -555,7 +555,7 @@ class _EpisodeFeedState extends State<EpisodeFeed> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Center(
-                    child: AntSpinner(color: widget.cs.primary, size: 36)),
+                    child: AntSpinner(color: widget.cs.primary)),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 88)),
