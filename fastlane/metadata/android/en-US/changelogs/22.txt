@@ -1,0 +1,4 @@
+AntPod 1.0.1 🐜
+• Videos too: play the sound of mp4 and other video files, like any audio file
+• Snappy trends: your country's charts load fast, even when Apple stalls
+• Plus smoother swipes, live download status in search and many smaller fixes
