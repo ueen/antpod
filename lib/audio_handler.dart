@@ -183,6 +183,11 @@ class AntPodAudioHandler extends BaseAudioHandler
   @override
   Future<void> play() async {
     if (_warm) return;
+    if (!_hasSource) {
+      // stop() released the episode: just_audio would only claim to play.
+      onPlayUnloaded?.call();
+      return;
+    }
     if (_pausedAt case final since?) {
       final back = resumeRewind?.call(DateTime.now().difference(since)) ?? Duration.zero;
       if (back > Duration.zero) await _player.seek(_clamped(_player.position - back));
@@ -201,8 +206,17 @@ class AntPodAudioHandler extends BaseAudioHandler
     onUserPause?.call();
   }
 
+  /// Before [stop] releases the episode, whoever asked: the app closing the
+  /// player, or the system (the notification dismissed while paused, a
+  /// Bluetooth or car stop button), which the app otherwise wouldn't notice.
+  VoidCallback? onStopping;
+
+  /// [play] with no episode loaded since a [stop]: load it again.
+  VoidCallback? onPlayUnloaded;
+
   @override
   Future<void> stop() async {
+    onStopping?.call();
     _warm = false;
     _hasSource = false;
     await _player.stop();

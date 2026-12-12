@@ -85,6 +85,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     audioHandler.onUserPause = _maybeComplete;
     audioHandler.resumeRewind = _settings.resumeRewind;
     audioHandler.onPlayerError = _onPlayerError;
+    audioHandler.onStopping = _onStopping;
+    audioHandler.onPlayUnloaded = () {
+      if (_currentEpisode case final ep?) play(ep);
+    };
     _restoreSettings();
 
     audioHandler.playbackState.listen((state) {
@@ -739,6 +743,22 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _playingChanged(false);
     _player.pause();
     _reportError(e);
+  }
+
+  /// The native player is about to drop the episode. Closing the player has
+  /// already let go of it; a stop from outside (the notification dismissed
+  /// while paused, a Bluetooth stop) leaves the episode in the player, and
+  /// the next play loads it again from here. Otherwise that play would only
+  /// resume a player with nothing loaded: playing on screen, but silent and
+  /// stuck.
+  void _onStopping() {
+    if (!_audioReady) return;
+    _flushPosition();
+    _position = _exactPosition;
+    _audioReady = false;
+    _settling = false;
+    _sourceGen++;
+    notifyListeners();
   }
 
   /// The source didn't load: the player has nothing (its position is 0), so
