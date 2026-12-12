@@ -1,6 +1,7 @@
 // lib/pull_refresh.dart
 import 'dart:math' show pi, cos, sin;
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show RenderSliverToBoxAdapter, SliverGeometry;
@@ -44,6 +45,8 @@ class _PullToRefreshState extends State<PullToRefresh> {
   static const double _height = 52.0;
 
   bool _eligible = false;
+  /// The finger's travel since it went down, until its direction is decided.
+  Offset? _travel;
   bool _refreshing = false;
   // Drag distance lives in a notifier so pointer moves only rebuild the banner,
   // not the whole list (a setState per move made scrolling lag).
@@ -113,6 +116,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
   Widget build(BuildContext context) => Listener(
         onPointerDown: (e) {
           _eligible = _ctrl.hasClients && _ctrl.offset <= 0;
+          _travel = Offset.zero;
           if (_eligible) _drag.value = 0;
         },
         onPointerMove: (e) {
@@ -121,6 +125,20 @@ class _PullToRefreshState extends State<PullToRefresh> {
             _eligible = false;
             _drag.value = 0;
             return;
+          }
+          // Which way the finger goes, decided past the touch slop like the
+          // gestures below: sideways is a tile's swipe, not a pull.
+          if (_travel != null) {
+            final t = _travel! + e.delta;
+            if (t.distance < kTouchSlop) {
+              _travel = t;
+              return;
+            }
+            _travel = null;
+            if (t.dx.abs() > t.dy.abs()) {
+              _eligible = false;
+              return;
+            }
           }
           final dy = e.delta.dy;
           final cur = _drag.value;
