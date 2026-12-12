@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'app_database.dart';
 import 'episode_tile.dart';
@@ -154,9 +155,9 @@ class _DiscoverListState extends State<DiscoverList> {
         }
         final ep = r.episode!;
         return Column(children: [
-          EpisodeTile(
+          _LiveEpisodeTile(
+            key: ValueKey(ep.id),
             episode: ep,
-            isSubscribedContext: false,
             onCoverTap: () => widget.onOpen(PodcastResult.fromEpisode(ep)),
           ),
           Divider(height: 1,
@@ -396,6 +397,33 @@ class _DiscoverListState extends State<DiscoverList> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Discover podcast tile
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// A search hit as its row is now: a download finishing, progress, played,
+/// as in the feeds. Gone from the DB, it stays as it was found.
+class _LiveEpisodeTile extends StatefulWidget {
+  final Episode episode;
+  final VoidCallback onCoverTap;
+  const _LiveEpisodeTile(
+      {super.key, required this.episode, required this.onCoverTap});
+
+  @override
+  State<_LiveEpisodeTile> createState() => _LiveEpisodeTileState();
+}
+
+class _LiveEpisodeTileState extends State<_LiveEpisodeTile> {
+  late final Stream<Episode?> _row =
+      context.read<AppDatabase>().watchEpisode(widget.episode.id);
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Episode?>(
+        stream: _row,
+        builder: (_, snap) => EpisodeTile(
+          episode: snap.data ?? widget.episode,
+          isSubscribedContext: false,
+          onCoverTap: widget.onCoverTap,
+        ),
+      );
+}
 
 /// Fades [sliver] in when it first appears (the trends after the spinner).
 class _SliverFadeIn extends StatefulWidget {
