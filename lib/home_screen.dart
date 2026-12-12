@@ -128,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<Uri>? _linkSub;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   StreamSubscription<Object>? _playerErrorSub;
+  StreamSubscription<List<Episode>>? _localFilesSub;
   Uri? _pendingDeepLink;
   bool _appReady = false;
   // While a launch link is being routed the home feed stays blank, so the
@@ -409,6 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _linkSub?.cancel();
     _connectivitySub?.cancel();
     _playerErrorSub?.cancel();
+    _localFilesSub?.cancel();
     _settings.removeListener(_onSettingsChanged);
     _scrolledBody.dispose();
     _searchCtrl.dispose();
@@ -559,6 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _previewResult = PodcastResult.feed(result.feedUrl, title: title);
         _previewLoading = false;
       });
+      _leaveLocalFilesWhenEmpty();
       return null;
     }
     final loaded = await FeedSync.loadPreview(context.read<AppDatabase>(), result);
@@ -574,6 +577,30 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     }
     return loaded?.data;
+  }
+
+  /// The local files page goes home once its last file is gone (played,
+  /// removed), as its entry leaves the grid. Only after it had some: it can
+  /// open just before picked files are in.
+  void _leaveLocalFilesWhenEmpty() {
+    _localFilesSub?.cancel();
+    var had = false;
+    _localFilesSub = context
+        .read<AppDatabase>()
+        .watchEpisodesForPodcast(AppDatabase.localFeed)
+        .listen((eps) {
+      final onPage = mounted &&
+          _mode == _FeedMode.previewPodcast &&
+          _previewResult?.feedUrl == AppDatabase.localFeed;
+      if (onPage && eps.isNotEmpty) had = true;
+      if (onPage && (eps.isNotEmpty || !had)) return;
+      _localFilesSub?.cancel();
+      _localFilesSub = null;
+      if (onPage) {
+        _previewFrom = _FeedMode.feed;
+        _exitPreview();
+      }
+    });
   }
 
   Future<void> _exitPreview() async {
