@@ -14,9 +14,11 @@ import 'file_chapters.dart';
 /// Audio files from the phone, played like downloaded episodes of a temp
 /// feed ([AppDatabase.localFeed]): moved next to the downloads, titled from
 /// their tags, gone again once finished and cleaned up like any download.
+/// Video files too, for their sound only.
 class LocalFiles {
   static const extensions = [
     'mp3', 'm4a', 'm4b', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav',
+    'mp4', 'm4v', 'mov', 'mkv', 'webm',
   ];
 
   /// Lets the user pick audio files and adds them; the new episodes, in the
@@ -41,8 +43,12 @@ class LocalFiles {
       const XTypeGroup(
         label: 'audio',
         extensions: extensions,
-        mimeTypes: ['audio/*'],
-        uniformTypeIdentifiers: ['public.audio'],
+        mimeTypes: ['audio/*', 'video/*'],
+        // Not public.movie: AVPlayer plays no Matroska or WebM.
+        uniformTypeIdentifiers: [
+          'public.audio', 'public.mpeg-4', 'com.apple.m4v-video',
+          'com.apple.quicktime-movie',
+        ],
       ),
     ]);
     if (files.isEmpty) return null;

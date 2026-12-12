@@ -21,9 +21,10 @@ import java.io.File
  *   copyUri(uri)                copies an opened file (a content:// uri
  *                               from "open with" or pickAudio) into the
  *                               cache under its own name; its path.
- *   pickAudio(extensions)       lets the user pick audio files; their uris
- *                               (audio types, or a name with one of
- *                               [extensions]), null when cancelled. Only the
+ *   pickAudio(extensions)       lets the user pick audio (or video) files;
+ *                               their uris (audio and video types, or a
+ *                               name with one of [extensions]), null when
+ *                               cancelled. Only the
  *                               uris: file_selector would hand Dart the
  *                               whole file in memory, too much for an
  *                               audiobook.
@@ -83,7 +84,7 @@ class MainActivity : AudioServiceActivity() {
             .setType("*/*")
             .putExtra(
                 Intent.EXTRA_MIME_TYPES,
-                arrayOf("audio/*", "application/ogg", "application/octet-stream"),
+                arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream"),
             )
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         try {
@@ -104,7 +105,8 @@ class MainActivity : AudioServiceActivity() {
         }
         return uris.filter { uri ->
             val type = contentResolver.getType(uri) ?: ""
-            type.startsWith("audio/") || type == "application/ogg" ||
+            type.startsWith("audio/") || type.startsWith("video/") ||
+                type == "application/ogg" ||
                 displayName(uri).substringAfterLast('.', "").lowercase() in extensions
         }.map { it.toString() }
     }
