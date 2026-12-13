@@ -48,7 +48,13 @@ AntPod is built to respect your time and attention. Inspired by [Humane by Desig
 
 ## Languages
 
-English · Deutsch · Español · Français
+English · Deutsch · Español · Français · Italiano
+
+---
+
+## Made with AI
+
+AntPod was built with heavy AI assistance, under close human supervision: a human reviews the work and makes every decision.
 
 ---
 
