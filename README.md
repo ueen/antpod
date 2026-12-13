@@ -54,7 +54,7 @@ English · Deutsch · Español · Français · Italiano
 
 ## Made with AI
 
-AntPod was built with heavy AI assistance, under close human supervision: a human reviews the work and makes every decision.
+AntPod was built with heavy assistance from Anthropic's Claude, under close human supervision: a human reviews the work and makes every decision.
 
 ---
 
